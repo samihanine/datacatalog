@@ -38,7 +38,7 @@ export function EntityTabs({ catalog, entity }: { catalog: Catalog; entity: Enti
   const tabs: Tab[] = [
     { id: "overview", label: "Overview" },
     ...(hasLayout ? [{ id: "layout", label: "Layout" }] : []),
-    ...(entity.level === 2
+    ...(entity.level < 3
       ? [
           {
             id: "children",
@@ -63,10 +63,7 @@ export function EntityTabs({ catalog, entity }: { catalog: Catalog; entity: Enti
   return (
     <article style={entityStyle(entity.color)} className="flex flex-col gap-4">
       <EntityHeader entity={entity} />
-      <div
-        role="tablist"
-        className={cn("flex scrollbar-thin gap-1 overflow-x-auto border-b", tabs.length < 2 && "hidden")}
-      >
+      <div role="tablist" className={cn("flex scrollbar-thin gap-1 overflow-x-auto border-b")}>
         {tabs.map((tab) => {
           const active = tab.id === current;
           return (
@@ -109,7 +106,6 @@ export function EntityTabs({ catalog, entity }: { catalog: Catalog; entity: Enti
             <FormulaBlock entity={entity} />
             <DescriptionBlock entity={entity} />
             <ExamplesBlock entity={entity} />
-            {entity.level === 1 && <ChildrenBlock entity={entity} />}
           </>
         )}
         {current === "layout" && <LayoutBlock entity={entity} />}
