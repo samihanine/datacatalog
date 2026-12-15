@@ -76,8 +76,13 @@ match, ignoring case and accents. `⌘K` / `Ctrl+K` opens a quick search from an
 
 ## 3c. Sandbox
 
-The **Sandbox** tab shows five proposals for the level sidebar (compact columns, tree, rails, drill-down, stack) side by
-side, working on your own data. The app currently uses proposal A. Nothing in the sandbox changes the app.
+The **Sandbox** tab compares layouts for the detail of an element (current, main and aside, facts strip, tabs, cards
+grid). They are all built from the same blocks (header, formula, page layout, description, examples, children, facts,
+synonyms, linked items); a block shows nothing when the element has no data for it, so the same layout adapts to every
+level and type. Pick a type in the sandbox to preview each layout. Nothing in the sandbox changes the app.
+
+The level sidebar of the app is a single column: finished levels fold into one line, the current level is open, and each
+level is indented a little more than its parent.
 
 ## 4. Repo structure
 

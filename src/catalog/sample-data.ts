@@ -251,7 +251,6 @@ const terms: Row[] = [
   term_name: term_name ?? "",
   summary: summary ?? "",
   description: md(
-    `# ${term_name}`,
     `**${term_name}** is the official name used across the company. *${summary}*`,
     "",
     "## Calculation rule",

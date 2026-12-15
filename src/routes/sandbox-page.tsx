@@ -1,447 +1,309 @@
-import { ArrowLeftIcon, ChevronDownIcon, ChevronRightIcon } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
-import { type ReactNode, useMemo, useState } from "react";
+import { useState } from "react";
 import { useCatalog } from "@/catalog/catalog-context";
-import { type Catalog, type Entity, entityKey } from "@/catalog/model";
-import { SCOPES, type ScopeDef } from "@/catalog/schema";
+import { TABLE_ICONS } from "@/catalog/icons";
+import { type Catalog, type Entity, entityKey, relatedLeaves } from "@/catalog/model";
+import { SCOPES, type TableName } from "@/catalog/schema";
 import { entityStyle } from "@/components/catalog/entity-chip";
+import {
+  ChildrenBlock,
+  DescriptionBlock,
+  EntityDetail,
+  EntityHeader,
+  ExamplesBlock,
+  FactsBlock,
+  FormulaBlock,
+  facts,
+  LayoutBlock,
+  SynonymsBlock,
+} from "@/components/catalog/entity-detail";
+import { LinkedPanel, otherScopes } from "@/components/catalog/related-panels";
 import { cn } from "@/lib/utils";
 
-/** Local selection for every proposal: names of the selected level 1, 2 and 3 entities. */
-type Path = string[];
-
-interface SidebarProps {
+interface LayoutProps {
   catalog: Catalog;
-  scope: ScopeDef;
-  path: Path;
-  /** Selects `entity` and drops everything deeper than it. */
-  select: (entity: Entity) => void;
-  /** Goes up to `depth` levels (0 clears the selection). */
-  up: (depth: number) => void;
+  entity: Entity;
 }
 
-/** The selected entities for each level, stopping at the first level with no selection. */
-function chainOf(catalog: Catalog, scope: ScopeDef, path: Path): Entity[] {
-  const chain: Entity[] = [];
-  for (const [i, name] of path.entries()) {
-    const table = scope.levels[i];
-    const entity = table && catalog.byKey.get(entityKey(table, name));
-    if (!entity) break;
-    chain.push(entity);
-  }
-  return chain;
-}
-
-const rowClass = (selected: boolean) =>
-  cn(
-    "relative flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors",
-    selected ? "bg-muted font-medium" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
-  );
-
-function Dot({ entity }: { entity: Entity }) {
-  return <span style={entityStyle(entity.color)} className="size-1.5 shrink-0 rounded-full bg-[var(--entity)]" />;
-}
-
-function Count({ entity }: { entity: Entity }) {
-  return entity.level < 3 ? (
-    <span className="text-muted-foreground ml-auto text-xs tabular-nums">{entity.children.length}</span>
-  ) : null;
-}
-
-// A. Columns, compact: one fixed-width column per level; only the deepest one shows summaries.
-function ColumnsSidebar({ catalog, scope, path, select }: SidebarProps) {
-  const chain = chainOf(catalog, scope, path);
-  const columns: { title: string; items: Entity[]; selected?: string }[] = [
-    { title: scope.labels[0], items: catalog.roots[scope.id], selected: chain[0]?.name },
-  ];
-  if (chain[0]) columns.push({ title: scope.labels[1], items: chain[0].children, selected: chain[1]?.name });
-  if (chain[1]) columns.push({ title: scope.labels[2], items: chain[1].children, selected: chain[2]?.name });
+const Linked = ({ catalog, entity }: LayoutProps) => {
+  const related = relatedLeaves(catalog, entity);
   return (
-    <div className="flex h-full">
-      {columns.map((column, index) => (
-        <div key={column.title} className="flex w-44 shrink-0 flex-col border-r">
-          <div className="text-muted-foreground px-3 pt-3 pb-1.5 text-xs font-medium tracking-wide uppercase">
-            {column.title}
-          </div>
-          <ul className="flex-1 scrollbar-thin overflow-y-auto px-2 pb-2">
-            {column.items.map((entity) => (
-              <li key={entity.key}>
-                <button
-                  type="button"
-                  onClick={() => select(entity)}
-                  className={rowClass(entity.name === column.selected)}
-                >
-                  <Dot entity={entity} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate">{entity.name}</span>
-                    {index === columns.length - 1 && (
-                      <span className="text-muted-foreground block truncate text-xs font-normal">{entity.summary}</span>
-                    )}
-                  </span>
-                  <Count entity={entity} />
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
+    <>
+      {otherScopes(entity).map((scope) => (
+        <LinkedPanel key={scope.id} catalog={catalog} entity={entity} scope={scope} related={related} />
       ))}
-    </div>
+    </>
   );
-}
+};
 
-// B. Tree: a single column, levels indented, branches open and close.
-function TreeSidebar({ catalog, scope, path, select }: SidebarProps) {
-  const chain = chainOf(catalog, scope, path);
-  const [closed, setClosed] = useState<Set<string>>(new Set());
-  const toggle = (key: string) =>
-    setClosed((current) => {
-      const next = new Set(current);
-      if (!next.delete(key)) next.add(key);
-      return next;
-    });
-
-  const renderNode = (entity: Entity): ReactNode => {
-    const isOpen = entity.level < 3 && chain.includes(entity) && !closed.has(entity.key);
-    const isSelected = chain[chain.length - 1] === entity;
-    return (
-      <li key={entity.key}>
-        <div className="flex items-center">
-          <button
-            type="button"
-            aria-label={isOpen ? "Collapse" : "Expand"}
-            onClick={() => (chain.includes(entity) ? toggle(entity.key) : select(entity))}
-            className={cn("text-muted-foreground grid size-5 place-items-center", entity.level === 3 && "invisible")}
-          >
-            <ChevronRightIcon className={cn("size-3.5 transition-transform", isOpen && "rotate-90")} />
-          </button>
-          <button type="button" onClick={() => select(entity)} className={cn(rowClass(isSelected), "flex-1 py-1")}>
-            <Dot entity={entity} />
-            <span className="truncate">{entity.name}</span>
-          </button>
-        </div>
-        <AnimatePresence initial={false}>
-          {isOpen && (
-            <motion.ul
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: "auto", opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.15 }}
-              className="ml-2.5 overflow-hidden border-l pl-1.5"
-            >
-              {entity.children.map(renderNode)}
-            </motion.ul>
-          )}
-        </AnimatePresence>
-      </li>
-    );
-  };
-
+// 0. What the app shows today, for comparison.
+function CurrentLayout({ catalog, entity }: LayoutProps) {
   return (
-    <div className="h-full w-56 scrollbar-thin overflow-y-auto border-r p-2">
-      <ul>{catalog.roots[scope.id].map(renderNode)}</ul>
-    </div>
-  );
-}
-
-// C. Rails: parent levels shrink to a slim rail with the color and initial; the deepest level stays open.
-function RailsSidebar({ catalog, scope, path, select, up }: SidebarProps) {
-  const chain = chainOf(catalog, scope, path);
-  const depth = Math.min(chain.length, 2);
-  const lists: Entity[][] = [catalog.roots[scope.id], chain[0]?.children ?? [], chain[1]?.children ?? []];
-  const open = lists[depth] ?? [];
-  const title = scope.labels[depth] ?? "";
-  return (
-    <div className="flex h-full">
-      {chain.slice(0, depth).map((entity, level) => (
-        <button
-          key={entity.key}
-          type="button"
-          onClick={() => up(level)}
-          title={entity.name}
-          style={entityStyle(entity.color)}
-          className="hover:bg-muted/60 flex w-9 shrink-0 flex-col items-center gap-3 border-r py-3 transition-colors"
-        >
-          <span className="size-2 rounded-full bg-[var(--entity)]" />
-          <span className="text-muted-foreground max-h-40 truncate text-xs font-medium [writing-mode:vertical-rl]">
-            {entity.name}
-          </span>
-        </button>
-      ))}
-      <div className="flex w-48 shrink-0 flex-col border-r">
-        <div className="text-muted-foreground px-3 pt-3 pb-1.5 text-xs font-medium tracking-wide uppercase">
-          {title}
-        </div>
-        <ul className="flex-1 scrollbar-thin overflow-y-auto px-2 pb-2">
-          {open.map((entity) => (
-            <li key={entity.key}>
-              <button type="button" onClick={() => select(entity)} className={rowClass(chain.includes(entity))}>
-                <Dot entity={entity} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate">{entity.name}</span>
-                  <span className="text-muted-foreground block truncate text-xs font-normal">{entity.summary}</span>
-                </span>
-                <Count entity={entity} />
-              </button>
-            </li>
-          ))}
-        </ul>
+    <div className="grid gap-4 @4xl:grid-cols-[minmax(0,1fr)_20rem]">
+      <EntityDetail entity={entity} />
+      <div className="flex flex-col gap-4">
+        <Linked catalog={catalog} entity={entity} />
       </div>
     </div>
   );
 }
 
-// D. Drill-down: one list; picking an item opens its children, a breadcrumb goes back.
-function DrillSidebar({ catalog, scope, path, select, up }: SidebarProps) {
-  const chain = chainOf(catalog, scope, path);
-  const parent = chain.length >= 3 ? chain[1] : chain[chain.length - 1];
-  const items = chain.length === 0 ? catalog.roots[scope.id] : (parent?.children ?? []);
-  const crumbs = chain.slice(0, chain.length >= 3 ? 2 : chain.length);
+// 1. Main + aside: content on the left, facts and links on the right. Same two columns at every level.
+function AsideLayout({ catalog, entity }: LayoutProps) {
   return (
-    <div className="flex h-full w-56 flex-col border-r">
-      <div className="flex min-h-9 items-center gap-1 border-b px-2 text-xs">
-        {crumbs.length === 0 ? (
-          <span className="text-muted-foreground px-1 font-medium tracking-wide uppercase">{scope.labels[0]}</span>
-        ) : (
-          <>
-            <button
-              type="button"
-              aria-label="Back"
-              onClick={() => up(crumbs.length - 1)}
-              className="hover:bg-muted grid size-6 place-items-center rounded"
-            >
-              <ArrowLeftIcon className="size-3.5" />
-            </button>
-            <span className="text-muted-foreground flex min-w-0 items-center gap-0.5 truncate">
-              {crumbs.map((crumb, i) => (
-                <span key={crumb.key} className="flex items-center gap-0.5 truncate">
-                  {i > 0 && <ChevronRightIcon className="size-3 shrink-0" />}
-                  <button
-                    type="button"
-                    onClick={() => up(i + 1)}
-                    className={cn("truncate hover:underline", i === crumbs.length - 1 && "text-foreground font-medium")}
-                  >
-                    {crumb.name}
-                  </button>
-                </span>
-              ))}
-            </span>
-          </>
+    <div className="flex flex-col gap-4">
+      <EntityHeader entity={entity} />
+      <div className="grid items-start gap-4 @4xl:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="flex min-w-0 flex-col gap-4">
+          <LayoutBlock entity={entity} />
+          <FormulaBlock entity={entity} />
+          <DescriptionBlock entity={entity} />
+          <ExamplesBlock entity={entity} />
+          <ChildrenBlock entity={entity} />
+        </div>
+        <aside className="flex flex-col gap-4">
+          <FactsBlock entity={entity} />
+          <SynonymsBlock entity={entity} />
+          <Linked catalog={catalog} entity={entity} />
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+// 2. Facts strip: the attributes become a single line under the title, then a 3/2 split.
+function StripLayout({ catalog, entity }: LayoutProps) {
+  return (
+    <div className="flex flex-col gap-4">
+      <EntityHeader entity={entity} showSynonyms={false} />
+      <dl className="flex flex-wrap divide-x rounded-xl border text-sm">
+        {facts(entity).map((fact) => (
+          <div key={fact.label} className="flex min-w-0 flex-col gap-0.5 px-4 py-2.5">
+            <dt className="text-muted-foreground text-xs">{fact.label}</dt>
+            <dd className="truncate">{fact.value}</dd>
+          </div>
+        ))}
+        {(entity.enSynonyms.length > 0 || entity.frSynonyms.length > 0) && (
+          <div className="flex min-w-0 flex-col gap-0.5 px-4 py-2.5">
+            <dt className="text-muted-foreground text-xs">Also called</dt>
+            <dd className="truncate">{[...entity.enSynonyms, ...entity.frSynonyms].join(", ")}</dd>
+          </div>
         )}
+      </dl>
+      <div className="grid items-start gap-4 @4xl:grid-cols-5">
+        <div className="flex min-w-0 flex-col gap-4 @4xl:col-span-3">
+          <DescriptionBlock entity={entity} />
+          <FormulaBlock entity={entity} />
+          <ExamplesBlock entity={entity} />
+        </div>
+        <div className="flex min-w-0 flex-col gap-4 @4xl:col-span-2">
+          <LayoutBlock entity={entity} />
+          <ChildrenBlock entity={entity} />
+          <Linked catalog={catalog} entity={entity} />
+        </div>
       </div>
-      <AnimatePresence mode="wait" initial={false}>
-        <motion.ul
-          key={parent?.key ?? "root"}
-          initial={{ opacity: 0, x: 8 }}
-          animate={{ opacity: 1, x: 0 }}
-          exit={{ opacity: 0, x: -8 }}
-          transition={{ duration: 0.12 }}
-          className="flex-1 scrollbar-thin overflow-y-auto p-2"
-        >
-          {items.map((entity) => (
-            <li key={entity.key}>
-              <button type="button" onClick={() => select(entity)} className={rowClass(chain.includes(entity))}>
-                <Dot entity={entity} />
-                <span className="truncate">{entity.name}</span>
-                <Count entity={entity} />
-                {entity.level < 3 && <ChevronRightIcon className="text-muted-foreground size-3.5" />}
-              </button>
-            </li>
-          ))}
-        </motion.ul>
-      </AnimatePresence>
     </div>
   );
 }
 
-// E. Stack: all levels in one column; finished levels fold into a single line, the current one is open.
-function StackSidebar({ catalog, scope, path, select, up }: SidebarProps) {
-  const chain = chainOf(catalog, scope, path);
-  const openLevel = Math.min(chain.length, 2);
+// 3. Tabs: one column, the secondary information moves behind tabs. Tabs with nothing in them disappear.
+function TabsLayout({ catalog, entity }: LayoutProps) {
+  const related = relatedLeaves(catalog, entity);
+  const linkedCount = otherScopes(entity).reduce((sum, scope) => sum + related[scope.id].length, 0);
+  const tabs = [
+    { id: "overview", label: "Overview" },
+    ...(entity.level < 3 ? [{ id: "children", label: `Children · ${entity.children.length}` }] : []),
+    { id: "linked", label: `Linked · ${linkedCount}` },
+    { id: "details", label: "Details" },
+  ];
+  const [tab, setTab] = useState("overview");
+  const current = tabs.some((t) => t.id === tab) ? tab : "overview";
   return (
-    <div className="h-full w-56 scrollbar-thin overflow-y-auto border-r">
-      {scope.labels.map((label, level) => {
-        const parent = level === 0 ? undefined : chain[level - 1];
-        if (level > 0 && !parent) return null;
-        const items = level === 0 ? catalog.roots[scope.id] : (parent?.children ?? []);
-        const picked = chain[level];
-        const isOpen = level === openLevel;
-        return (
-          <div key={label} className="border-b last:border-b-0">
-            <button
-              type="button"
-              onClick={() => up(level)}
-              disabled={isOpen}
-              className="flex w-full items-center gap-2 px-3 py-2 text-left disabled:cursor-default"
-            >
-              <ChevronDownIcon
-                className={cn("text-muted-foreground size-3.5 transition-transform", !isOpen && "-rotate-90")}
-              />
-              <span className="text-muted-foreground text-xs font-medium tracking-wide uppercase">{label}</span>
-              {!isOpen && picked && (
-                <span
-                  style={entityStyle(picked.color)}
-                  className="ml-auto flex min-w-0 items-center gap-1.5 text-sm font-medium"
-                >
-                  <span className="size-1.5 shrink-0 rounded-full bg-[var(--entity)]" />
-                  <span className="truncate">{picked.name}</span>
-                </span>
-              )}
-            </button>
-            <AnimatePresence initial={false}>
-              {isOpen && (
-                <motion.ul
-                  initial={{ height: 0, opacity: 0 }}
-                  animate={{ height: "auto", opacity: 1 }}
-                  exit={{ height: 0, opacity: 0 }}
-                  transition={{ duration: 0.15 }}
-                  className="overflow-hidden px-2 pb-2"
-                >
-                  {items.map((entity) => (
-                    <li key={entity.key}>
-                      <button type="button" onClick={() => select(entity)} className={rowClass(entity === picked)}>
-                        <Dot entity={entity} />
-                        <span className="truncate">{entity.name}</span>
-                        <Count entity={entity} />
-                      </button>
-                    </li>
-                  ))}
-                </motion.ul>
-              )}
-            </AnimatePresence>
-          </div>
-        );
-      })}
+    <div className="flex flex-col gap-4">
+      <EntityHeader entity={entity} showSynonyms={false} />
+      <div className="flex gap-1 border-b">
+        {tabs.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setTab(t.id)}
+            className={cn(
+              "-mb-px border-b-2 px-3 py-2 text-sm transition-colors",
+              t.id === current
+                ? "border-foreground font-medium"
+                : "text-muted-foreground hover:text-foreground border-transparent",
+            )}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {current === "overview" && (
+        <div className="flex max-w-3xl flex-col gap-4">
+          <FormulaBlock entity={entity} />
+          <LayoutBlock entity={entity} />
+          <DescriptionBlock entity={entity} />
+          <ExamplesBlock entity={entity} />
+        </div>
+      )}
+      {current === "children" && <ChildrenBlock entity={entity} />}
+      {current === "linked" && (
+        <div className="grid items-start gap-4 @3xl:grid-cols-2">
+          <Linked catalog={catalog} entity={entity} />
+        </div>
+      )}
+      {current === "details" && (
+        <div className="grid items-start gap-4 @3xl:grid-cols-2">
+          <FactsBlock entity={entity} />
+          <SynonymsBlock entity={entity} />
+        </div>
+      )}
     </div>
   );
 }
 
-const PROPOSALS: {
-  id: string;
-  title: string;
-  text: string;
-  width: string;
-  Component: (props: SidebarProps) => ReactNode;
-}[] = [
+// 4. Grid of cards: every block is a card on a 12-column grid. Wide content spans more, small facts span less.
+function GridLayout({ catalog, entity }: LayoutProps) {
+  const scopes = otherScopes(entity);
+  const related = relatedLeaves(catalog, entity);
+  return (
+    <div className="flex flex-col gap-4">
+      <EntityHeader entity={entity} />
+      <div className="grid items-start gap-4 @4xl:grid-cols-12">
+        <div className="flex min-w-0 flex-col gap-4 @4xl:col-span-8">
+          <FormulaBlock entity={entity} />
+          <DescriptionBlock entity={entity} />
+        </div>
+        <div className="flex min-w-0 flex-col gap-4 @4xl:col-span-4">
+          <FactsBlock entity={entity} />
+          <SynonymsBlock entity={entity} />
+          <ExamplesBlock entity={entity} />
+        </div>
+        <div className="flex min-w-0 flex-col gap-4 empty:hidden @4xl:col-span-12">
+          <LayoutBlock entity={entity} />
+          <ChildrenBlock entity={entity} />
+        </div>
+        {scopes.map((scope) => (
+          <div key={scope.id} className="min-w-0 @4xl:col-span-6">
+            <LinkedPanel catalog={catalog} entity={entity} scope={scope} related={related} />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const PROPOSALS: { id: string; title: string; text: string; Component: (props: LayoutProps) => React.ReactNode }[] = [
   {
-    id: "A",
-    title: "Columns, compact",
-    text: "One fixed 176px column per level. Only the deepest column shows summaries, parents show names. This is the version used in the app.",
-    width: "176 px per level",
-    Component: ColumnsSidebar,
+    id: "0",
+    title: "Current",
+    text: "A single column of blocks, with the links to the other scopes on the right. Shown for comparison.",
+    Component: CurrentLayout,
   },
   {
-    id: "B",
-    title: "Tree",
-    text: "A single 224px column. Levels are nested and branches fold. Always the same width, however deep you go.",
-    width: "224 px total",
-    Component: TreeSidebar,
+    id: "1",
+    title: "Main and aside",
+    text: "Two columns at every level: the content on the left (layout, formula, description, examples, children), the facts, synonyms and links on the right.",
+    Component: AsideLayout,
   },
   {
-    id: "C",
-    title: "Rails",
-    text: "Finished levels shrink to a 36px rail (color and vertical name). Click a rail to go back up. Only the deepest level is wide.",
-    width: "192 px + 36 px per parent",
-    Component: RailsSidebar,
+    id: "2",
+    title: "Facts strip",
+    text: "The attributes fit in one line under the title, so the page is a clean 3/2 split: reading on the left, structure and links on the right.",
+    Component: StripLayout,
   },
   {
-    id: "D",
-    title: "Drill-down",
-    text: "A single 224px list. Picking an item shows its children; the breadcrumb and the back arrow go up.",
-    width: "224 px total",
-    Component: DrillSidebar,
+    id: "3",
+    title: "Tabs",
+    text: "One narrow column. Children, links and details sit behind tabs, so a long description is never pushed down.",
+    Component: TabsLayout,
   },
   {
-    id: "E",
-    title: "Stack",
-    text: "One 224px column with a block per level. Finished levels fold into one line with the chosen name, the current level is open.",
-    width: "224 px total",
-    Component: StackSidebar,
+    id: "4",
+    title: "Cards grid",
+    text: "A 12-column grid: description wide, facts narrow, children full width, and each linked scope on half a row.",
+    Component: GridLayout,
   },
 ];
 
+/** A representative entity for each table, preferring one with a lot of attributes. */
+const PREFERRED: Partial<Record<TableName, string>> = {
+  term: "Net sales",
+  field: "crm.account.segment",
+  report: "Sales Performance",
+  page: "Pipeline",
+  section: "Win rate by rep",
+  dataset: "CRM",
+  table: "crm.account",
+  domain: "Sales",
+  category: "Orders",
+};
+
+function sampleFor(catalog: Catalog, table: TableName): Entity | undefined {
+  const preferred = PREFERRED[table];
+  const found = preferred ? catalog.byKey.get(entityKey(table, preferred)) : undefined;
+  return found ?? [...catalog.byKey.values()].find((entity) => entity.table === table);
+}
+
 export function SandboxPage() {
   const { catalog } = useCatalog();
-  const [scopeId, setScopeId] = useState(SCOPES[0]?.id ?? "glossary");
-  const [path, setPath] = useState<Path>([]);
-  const scope = SCOPES.find((s) => s.id === scopeId) ?? (SCOPES[0] as ScopeDef);
-
-  const api = useMemo(
-    () => ({
-      select: (entity: Entity) => {
-        const names: string[] = [];
-        for (let current: Entity | undefined = entity; current; current = current.parent) names.unshift(current.name);
-        setPath(names);
-      },
-      up: (depth: number) => setPath((current) => current.slice(0, depth)),
-    }),
-    [],
-  );
-
+  const [table, setTable] = useState<TableName>("term");
   if (!catalog) return null;
-  const chain = chainOf(catalog, scope, path);
+  const entity = sampleFor(catalog, table) ?? sampleFor(catalog, "domain");
 
   return (
     <div className="min-h-0 flex-1 scrollbar-thin overflow-y-auto p-5">
-      <div className="mx-auto flex max-w-6xl flex-col gap-6">
-        <header className="flex flex-wrap items-end justify-between gap-3">
+      <div className="mx-auto flex max-w-6xl flex-col gap-8">
+        <header className="flex flex-col gap-3">
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">Sandbox</h1>
             <p className="text-muted-foreground mt-1 text-sm">
-              Five ways to show the three levels. They all work with your data; nothing here changes the app.
+              Layouts for the detail of an element. Each one uses the same blocks at every level and shows only the
+              blocks the element has data for. Pick a type to see how each layout adapts. Nothing here changes the app.
             </p>
           </div>
-          <div className="bg-muted flex rounded-lg p-0.5">
-            {SCOPES.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                onClick={() => {
-                  setScopeId(s.id);
-                  setPath([]);
-                }}
-                className={cn(
-                  "rounded-md px-3 py-1 text-sm transition-colors",
-                  s.id === scope.id ? "bg-background font-medium" : "text-muted-foreground",
-                )}
-              >
-                {s.label}
-              </button>
+          <div className="flex flex-wrap gap-x-6 gap-y-2">
+            {SCOPES.map((scope) => (
+              <div key={scope.id} className="flex items-center gap-1">
+                <span className="text-muted-foreground mr-1 text-xs">{scope.label}</span>
+                {scope.levels.map((level, i) => {
+                  const Icon = TABLE_ICONS[level];
+                  return (
+                    <button
+                      key={level}
+                      type="button"
+                      onClick={() => setTable(level)}
+                      className={cn(
+                        "flex items-center gap-1.5 rounded-md border px-2 py-1 text-sm transition-colors",
+                        table === level ? "bg-foreground text-background border-foreground" : "hover:bg-muted",
+                      )}
+                    >
+                      {Icon && <Icon className="size-3.5" />}
+                      {scope.singular[i]}
+                    </button>
+                  );
+                })}
+              </div>
             ))}
           </div>
         </header>
 
-        <div className="grid gap-6 xl:grid-cols-2">
-          {PROPOSALS.map(({ id, title, text, width, Component }) => (
-            <section key={id} className="flex flex-col gap-2">
+        {entity &&
+          PROPOSALS.map(({ id, title, text, Component }) => (
+            <section key={`${id}-${entity.key}`} className="flex flex-col gap-3">
               <div>
                 <h2 className="flex items-center gap-2 font-medium">
                   <span className="bg-foreground text-background grid size-5 place-items-center rounded text-xs">
                     {id}
                   </span>
                   {title}
-                  <span className="text-muted-foreground ml-auto text-xs font-normal">{width}</span>
                 </h2>
                 <p className="text-muted-foreground mt-1 text-sm">{text}</p>
               </div>
-              <div className="bg-card flex h-[360px] overflow-hidden rounded-xl border">
-                <Component catalog={catalog} scope={scope} path={path} select={api.select} up={api.up} />
-                <div className="text-muted-foreground flex min-w-0 flex-1 flex-col items-start justify-center gap-1 p-5 text-sm">
-                  {chain.length === 0 ? (
-                    "Nothing selected"
-                  ) : (
-                    <>
-                      <span className="text-xs">{scope.singular[chain.length - 1]}</span>
-                      <span className="text-foreground truncate text-lg font-medium">
-                        {chain[chain.length - 1]?.name}
-                      </span>
-                      <span className="line-clamp-3">{chain[chain.length - 1]?.summary}</span>
-                    </>
-                  )}
-                </div>
+              <div style={entityStyle(entity.color)} className="@container rounded-xl border p-5">
+                <Component catalog={catalog} entity={entity} />
               </div>
             </section>
           ))}
-        </div>
       </div>
     </div>
   );
