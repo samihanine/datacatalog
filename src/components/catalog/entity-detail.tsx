@@ -1,14 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import {
-  ChevronRightIcon,
-  ExternalLinkIcon,
-  FunctionSquareIcon,
-  LightbulbIcon,
-  LinkIcon,
-  MapPinIcon,
-  PaletteIcon,
-  ShapesIcon,
-} from "lucide-react";
+import { ChevronRightIcon, ExternalLinkIcon, FunctionSquareIcon, LightbulbIcon } from "lucide-react";
 import { type Entity, pathOf, scopeOf } from "@/catalog/model";
 import { linkTo } from "@/catalog/navigation";
 import { EntityIcon } from "./entity-chip";
@@ -127,6 +118,33 @@ export function ExamplesBlock({ entity }: { entity: Entity }) {
   );
 }
 
+/** A grid of elements: icon, name and summary. Used for children and for the first level of a scope. */
+export function EntityList({ entities }: { entities: Entity[] }) {
+  return (
+    <ul className="grid gap-1 @lg:grid-cols-2">
+      {entities.map((entity) => {
+        const link = linkTo(entity);
+        return (
+          <li key={entity.key}>
+            <Link
+              to="/$scope"
+              params={link.params}
+              search={link.search}
+              className="hover:bg-muted flex items-start gap-2.5 rounded-lg p-2.5 transition-colors"
+            >
+              <EntityIcon entity={entity} className="size-7" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium">{entity.name}</span>
+                <span className="text-muted-foreground line-clamp-1 block text-xs">{entity.summary}</span>
+              </span>
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 export function ChildrenBlock({ entity }: { entity: Entity }) {
   if (entity.level >= 3) return null;
   const scope = scopeOf(entity);
@@ -136,90 +154,8 @@ export function ChildrenBlock({ entity }: { entity: Entity }) {
       {entity.children.length === 0 ? (
         <p className="text-muted-foreground text-sm">Nothing here yet.</p>
       ) : (
-        <ul className="grid gap-1 @lg:grid-cols-2">
-          {entity.children.map((child) => {
-            const link = linkTo(child);
-            return (
-              <li key={child.key}>
-                <Link
-                  to="/$scope"
-                  params={link.params}
-                  search={link.search}
-                  className="hover:bg-muted flex items-start gap-2.5 rounded-lg p-2.5 transition-colors"
-                >
-                  <EntityIcon entity={child} className="size-7" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium">{child.name}</span>
-                    <span className="text-muted-foreground line-clamp-1 block text-xs">{child.summary}</span>
-                  </span>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+        <EntityList entities={entity.children} />
       )}
-    </Panel>
-  );
-}
-
-/** Key facts, only the ones this kind of entity has. */
-export function facts(entity: Entity): { icon: React.ReactNode; label: string; value: React.ReactNode }[] {
-  const scope = scopeOf(entity);
-  const list: { icon: React.ReactNode; label: string; value: React.ReactNode }[] = [
-    { icon: <ShapesIcon />, label: "Type", value: `${scope.singular[entity.level - 1]} · level ${entity.level}` },
-  ];
-  if (entity.level < 3) {
-    list.push({
-      icon: <ShapesIcon />,
-      label: (scope.labels as readonly string[])[entity.level] ?? "Children",
-      value: String(entity.children.length),
-    });
-  }
-  if (entity.level === 1 && entity.color) {
-    list.push({
-      icon: <PaletteIcon />,
-      label: "Color",
-      value: (
-        <span className="flex items-center gap-1.5">
-          <span style={{ background: entity.color }} className="size-3 rounded-sm border" />
-          <span className="font-mono">{entity.color}</span>
-        </span>
-      ),
-    });
-  }
-  if (entity.url) {
-    list.push({
-      icon: <LinkIcon />,
-      label: "URL",
-      value: (
-        <a href={entity.url} target="_blank" rel="noopener noreferrer" className="text-[var(--entity)] hover:underline">
-          {entity.url.replace(/^https?:\/\//, "")}
-        </a>
-      ),
-    });
-  }
-  if (entity.position) {
-    const { x, y, w, h } = entity.position;
-    list.push({
-      icon: <MapPinIcon />,
-      label: "Position",
-      value: <span className="font-mono">{`${x}, ${y}, ${w}, ${h}`}</span>,
-    });
-  }
-  return list;
-}
-
-export function FactsBlock({ entity, title = "Details" }: { entity: Entity; title?: string }) {
-  return (
-    <Panel title={title}>
-      <dl className="flex flex-col gap-2 text-sm">
-        {facts(entity).map((fact) => (
-          <div key={fact.label} className="flex items-baseline justify-between gap-3">
-            <dt className="text-muted-foreground shrink-0">{fact.label}</dt>
-            <dd className="min-w-0 truncate text-right">{fact.value}</dd>
-          </div>
-        ))}
-      </dl>
     </Panel>
   );
 }

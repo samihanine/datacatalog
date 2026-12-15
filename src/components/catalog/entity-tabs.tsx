@@ -8,7 +8,6 @@ import {
   DescriptionBlock,
   EntityHeader,
   ExamplesBlock,
-  FactsBlock,
   FormulaBlock,
   LayoutBlock,
 } from "./entity-detail";
@@ -22,8 +21,8 @@ interface Tab {
 }
 
 /**
- * Detail of an entity: a header, then tabs. Overview always comes first; Layout, Children, Linked glossary /
- * usage / dictionary and Details only appear when the entity has something to show for them.
+ * Detail of an entity: a header, then tabs. Overview always comes first; Layout, Children, Synonyms and the links to
+ * the other scopes only appear when the entity has something to show for them.
  */
 export function EntityTabs({ catalog, entity }: { catalog: Catalog; entity: Entity }) {
   const related = useMemo(() => relatedLeaves(catalog, entity), [catalog, entity]);
@@ -51,8 +50,10 @@ export function EntityTabs({ catalog, entity }: { catalog: Catalog; entity: Enti
     ...(hasSynonyms
       ? [{ id: "synonyms", label: "Synonyms", count: entity.enSynonyms.length + entity.frSynonyms.length }]
       : []),
-    ...otherScopes(entity).map((s) => ({ id: `linked-${s.id}`, label: s.label, count: related[s.id].length })),
-    { id: "details", label: "Details" },
+    // Links go through sections, so only the deepest level shows them.
+    ...(entity.level === 3
+      ? otherScopes(entity).map((s) => ({ id: `linked-${s.id}`, label: s.label, count: related[s.id].length }))
+      : []),
   ];
 
   // The chosen tab sticks while browsing siblings, and falls back to Overview when the new entity has no such tab.
@@ -113,7 +114,6 @@ export function EntityTabs({ catalog, entity }: { catalog: Catalog; entity: Enti
           otherScopes(entity)
             .filter((s) => `linked-${s.id}` === current)
             .map((s) => <LinkedPanel key={s.id} catalog={catalog} entity={entity} scope={s} related={related} />)}
-        {current === "details" && <FactsBlock entity={entity} />}
         {current === "synonyms" && <SynonymCards entity={entity} />}
       </motion.div>
     </article>

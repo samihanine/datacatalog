@@ -78,8 +78,9 @@ match, ignoring case and accents. `⌘K` / `Ctrl+K` opens a quick search from an
 
 An element opens as a header (name, type, summary, synonyms) followed by tabs. **Overview** is always there (formula,
 description, examples). The other tabs only appear when the element has something for them: **Layout** (pages and
-sections with a `position`), **Synonyms** (terms and fields: an English card and a French card), the children of levels 1 and 2, one tab per kind of link (**Glossary**, **Usage**,
-**Dictionary**, whichever are not the element's own scope) and **Details**.
+sections with a `position`), **Synonyms** (terms and fields: an English card and a French card), the children of levels 1 and 2 and, for level 3 only, one tab per kind of link (**Glossary**, **Usage**,
+**Dictionary**, whichever are not the element's own scope). With nothing selected, the first level is shown as a
+plain centered list.
 
 The level sidebar starts with a filter box that finds elements of the scope by name (parents shown in grey). Below it, it is a single column: finished levels fold into one line, the current level is open, and each level is
 indented a little more than its parent.
