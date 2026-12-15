@@ -3,6 +3,7 @@ import { validateSelection } from "@/catalog/navigation";
 import { isScopeId } from "@/catalog/schema";
 import { RootLayout } from "@/routes/root-layout";
 import { ScopePage } from "@/routes/scope-page";
+import { SearchPage } from "@/routes/search-page";
 
 const rootRoute = createRootRoute({ component: RootLayout });
 
@@ -24,7 +25,16 @@ export const scopeRoute = createRoute({
   component: ScopePage,
 });
 
-const routeTree = rootRoute.addChildren([indexRoute, scopeRoute]);
+export const searchRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "search",
+  validateSearch: (search: Record<string, unknown>): { q?: string } => ({
+    q: typeof search.q === "string" && search.q ? search.q : undefined,
+  }),
+  component: SearchPage,
+});
+
+const routeTree = rootRoute.addChildren([indexRoute, searchRoute, scopeRoute]);
 
 // Hash history keeps every view addressable even when the app is opened as a single HTML file.
 export const router = createRouter({ routeTree, history: createHashHistory(), defaultPreload: false });

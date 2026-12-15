@@ -1,10 +1,11 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRightIcon, ChevronRightIcon } from "lucide-react";
+import { ArrowUpRightIcon, ChevronRightIcon, ExternalLinkIcon, FunctionSquareIcon, LightbulbIcon } from "lucide-react";
 import { motion } from "motion/react";
 import { type Entity, pathOf, scopeOf } from "@/catalog/model";
 import { linkTo } from "@/catalog/navigation";
 import { EntityIcon, entityStyle } from "./entity-chip";
 import { Markdown } from "./markdown";
+import { PageLayout } from "./page-layout";
 
 export function EntityDetail({ entity }: { entity: Entity }) {
   const scope = scopeOf(entity);
@@ -50,9 +51,34 @@ export function EntityDetail({ entity }: { entity: Entity }) {
             </span>
             <h1 className="mt-1.5 text-3xl font-semibold tracking-tight break-words">{entity.name}</h1>
             {entity.summary && <p className="text-muted-foreground mt-2 text-lg leading-relaxed">{entity.summary}</p>}
+            <Synonyms entity={entity} />
           </div>
+          {entity.url && (
+            <a
+              href={entity.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-[var(--entity)] px-4 text-sm font-medium text-white shadow-sm transition-transform hover:-translate-y-0.5"
+            >
+              Open <ExternalLinkIcon className="size-4" />
+            </a>
+          )}
         </div>
       </section>
+
+      {entity.formula && (
+        <section className="bg-card rounded-3xl border p-5 shadow-xs">
+          <h2 className="text-muted-foreground flex items-center gap-2 px-2 pb-3 text-xs font-semibold tracking-[0.12em] uppercase">
+            <FunctionSquareIcon className="size-4" /> Formula
+          </h2>
+          <pre className="bg-muted/60 rounded-2xl p-4 font-mono text-sm leading-relaxed break-words whitespace-pre-wrap">
+            {entity.formula}
+          </pre>
+        </section>
+      )}
+
+      {entity.table === "page" && <PageLayout page={entity} />}
+      {entity.table === "section" && entity.parent && <PageLayout page={entity.parent} highlight={entity} />}
 
       <section className="bg-card rounded-3xl border p-7 shadow-xs">
         {entity.description ? (
@@ -65,8 +91,23 @@ export function EntityDetail({ entity }: { entity: Entity }) {
         )}
       </section>
 
-      {entity.level < 3 && (
+      {entity.examples.length > 0 && (
         <section className="bg-card rounded-3xl border p-5 shadow-xs">
+          <h2 className="text-muted-foreground flex items-center gap-2 px-2 pb-3 text-xs font-semibold tracking-[0.12em] uppercase">
+            <LightbulbIcon className="size-4" /> Examples
+          </h2>
+          <ul className="flex flex-wrap gap-2">
+            {entity.examples.map((example) => (
+              <li key={example} className="bg-muted/60 rounded-xl px-3 py-2 font-mono text-sm">
+                {example}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {entity.level < 3 && (
+        <section className="bg-card @container rounded-3xl border p-5 shadow-xs">
           <h2 className="text-muted-foreground px-2 pb-3 text-xs font-semibold tracking-[0.12em] uppercase">
             {childLabel} · {entity.children.length}
           </h2>
@@ -104,5 +145,26 @@ export function EntityDetail({ entity }: { entity: Entity }) {
         </section>
       )}
     </motion.article>
+  );
+}
+
+function Synonyms({ entity }: { entity: Entity }) {
+  if (!entity.enSynonyms.length && !entity.frSynonyms.length) return null;
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-1.5">
+      <span className="text-muted-foreground mr-1 text-xs tracking-wider uppercase">Also called</span>
+      {entity.enSynonyms.map((word) => (
+        <span key={`en-${word}`} className="bg-muted rounded-full px-2.5 py-0.5 text-sm">
+          <span className="text-muted-foreground mr-1.5 text-[10px] font-semibold">EN</span>
+          {word}
+        </span>
+      ))}
+      {entity.frSynonyms.map((word) => (
+        <span key={`fr-${word}`} className="bg-muted rounded-full px-2.5 py-0.5 text-sm">
+          <span className="text-muted-foreground mr-1.5 text-[10px] font-semibold">FR</span>
+          {word}
+        </span>
+      ))}
+    </div>
   );
 }

@@ -6,22 +6,11 @@ import { useCatalog } from "@/catalog/catalog-context";
 import { SCOPE_ICONS } from "@/catalog/icons";
 import { type Entity, pathOf, scopeOf } from "@/catalog/model";
 import { linkTo } from "@/catalog/navigation";
+import { searchCatalog } from "@/catalog/search";
 import { cn } from "@/lib/utils";
 import { EntityIcon } from "./entity-chip";
 
 const MAX_RESULTS = 40;
-
-const normalize = (text: string) => text.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-
-function score(entity: Entity, query: string): number {
-  const name = normalize(entity.name);
-  if (name === query) return 100;
-  if (name.startsWith(query)) return 80;
-  if (name.includes(query)) return 60;
-  if (normalize(entity.summary).includes(query)) return 30;
-  if (normalize(entity.description).includes(query)) return 10;
-  return 0;
-}
 
 export function CommandMenu({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const { catalog } = useCatalog();
@@ -30,18 +19,14 @@ export function CommandMenu({ open, onOpenChange }: { open: boolean; onOpenChang
   const [active, setActive] = useState(0);
   const listRef = useRef<HTMLUListElement>(null);
 
-  const results = useMemo(() => {
-    if (!catalog) return [];
-    const all = [...catalog.byKey.values()];
-    const q = normalize(query.trim());
-    if (!q) return all.filter((e) => e.level === 1).slice(0, MAX_RESULTS);
-    return all
-      .map((entity) => ({ entity, score: score(entity, q) - entity.level }))
-      .filter((r) => r.score > 0)
-      .sort((a, b) => b.score - a.score)
-      .slice(0, MAX_RESULTS)
-      .map((r) => r.entity);
-  }, [catalog, query]);
+  const hits = useMemo(() => (catalog ? searchCatalog(catalog, query, MAX_RESULTS) : []), [catalog, query]);
+  const results = useMemo(
+    () =>
+      query.trim()
+        ? hits.map((hit) => hit.entity)
+        : [...(catalog?.byKey.values() ?? [])].filter((e) => e.level === 1).slice(0, MAX_RESULTS),
+    [catalog, hits, query],
+  );
 
   useEffect(() => {
     if (open) {
@@ -61,6 +46,11 @@ export function CommandMenu({ open, onOpenChange }: { open: boolean; onOpenChang
     onOpenChange(false);
   };
 
+  const showAll = () => {
+    void navigate({ to: "/search", search: { q: query.trim() || undefined } });
+    onOpenChange(false);
+  };
+
   const onKeyDown = (event: React.KeyboardEvent) => {
     if (event.key === "ArrowDown") {
       event.preventDefault();
@@ -70,7 +60,8 @@ export function CommandMenu({ open, onOpenChange }: { open: boolean; onOpenChang
       setActive((i) => Math.max(i - 1, 0));
     } else if (event.key === "Enter") {
       event.preventDefault();
-      go(results[active]);
+      if (event.metaKey || event.ctrlKey) showAll();
+      else go(results[active]);
     }
   };
 
@@ -134,6 +125,16 @@ export function CommandMenu({ open, onOpenChange }: { open: boolean; onOpenChang
               );
             })}
           </ul>
+          {query.trim() && (
+            <button
+              type="button"
+              onClick={showAll}
+              className="text-muted-foreground hover:bg-muted flex items-center justify-between border-t px-5 py-3 text-sm"
+            >
+              <span>Show all results, ranked by name, synonym, summary, description</span>
+              <kbd className="bg-muted rounded-md border px-1.5 text-xs">⌘↵</kbd>
+            </button>
+          )}
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>

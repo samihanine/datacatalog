@@ -65,6 +65,80 @@ const categories: Row[] = [
   ),
 }));
 
+const TERM_EXTRAS: Record<string, Row> = {
+  Opportunity: {
+    fr_synonyms: "affaire, opportunité",
+    en_synonyms: "deal, lead",
+    examples: "Renewal of Acme Corp for 40 seats; New logo: Globex trial",
+  },
+  "Win rate": {
+    fr_synonyms: "taux de réussite, taux de gain",
+    en_synonyms: "close rate, conversion rate",
+    examples: "12 won / 30 closed = 40%",
+  },
+  "Pipeline value": {
+    fr_synonyms: "valeur du pipeline, volume d'affaires",
+    en_synonyms: "open pipeline, pipe",
+    examples: "48 open deals totalling 1,250,000 EUR",
+  },
+  Order: { fr_synonyms: "commande, achat", en_synonyms: "purchase, sale", examples: "ORD-10452 placed on 2026-03-02" },
+  "Average order value": {
+    fr_synonyms: "panier moyen, ticket moyen",
+    en_synonyms: "AOV, basket size",
+    examples: "250,000 / 1,000 orders = 250",
+  },
+  "Net sales": {
+    fr_synonyms: "chiffre d'affaires net, CA net, ventes nettes",
+    en_synonyms: "turnover, net revenue",
+    examples: "Gross 120,000 - discounts 8,000 - returns 2,000 = 110,000",
+  },
+  "Recognised revenue": {
+    fr_synonyms: "revenu comptabilisé, produit reconnu",
+    en_synonyms: "booked revenue, earned revenue",
+    examples: "A 12-month contract of 12,000 gives 1,000 per month",
+  },
+  ARR: {
+    fr_synonyms: "revenu récurrent annuel",
+    en_synonyms: "annual recurring revenue",
+    examples: "MRR 100,000 → ARR 1,200,000",
+  },
+  MRR: {
+    fr_synonyms: "revenu récurrent mensuel",
+    en_synonyms: "monthly recurring revenue",
+    examples: "300 subscriptions at 50 = 15,000",
+  },
+  "Gross margin": {
+    fr_synonyms: "marge brute",
+    en_synonyms: "gross profit",
+    examples: "Revenue 100 - cost of goods 62 = 38",
+  },
+  "Gross margin rate": {
+    fr_synonyms: "taux de marge brute, marge en pourcentage",
+    en_synonyms: "gross margin percentage, GM%",
+    examples: "38 / 100 = 38%",
+  },
+  "Customer segment": {
+    fr_synonyms: "segment client, segmentation",
+    en_synonyms: "customer tier, cohort size band",
+    examples: "SMB; Mid-market; Enterprise",
+  },
+  "Active customer": {
+    fr_synonyms: "client actif",
+    en_synonyms: "live customer, current customer",
+    examples: "Last order on 2026-01-15, counted until 2027-01-14",
+  },
+  "Churn rate": {
+    fr_synonyms: "taux d'attrition, taux de désabonnement",
+    en_synonyms: "attrition, customer loss rate",
+    examples: "20 lost / 1,000 at start = 2%",
+  },
+  "Net revenue retention": {
+    fr_synonyms: "rétention nette du revenu, NRR",
+    en_synonyms: "NRR, net dollar retention",
+    examples: "(100 + 15 - 5 - 3) / 100 = 107%",
+  },
+};
+
 const terms: Row[] = [
   [
     "Sales",
@@ -177,16 +251,24 @@ const terms: Row[] = [
   term_name: term_name ?? "",
   summary: summary ?? "",
   description: md(
-    "## Definition",
-    summary ?? "",
+    `# ${term_name}`,
+    `**${term_name}** is the official name used across the company. *${summary}*`,
     "",
     "## Calculation rule",
     rule ?? "",
     "",
-    "## Notes",
+    "### Good to know",
     "- Approved by the data governance committee",
     "- Use this exact name in reports and dashboards",
+    ...(term_name === "Net sales"
+      ? [
+          "",
+          "### From gross to net",
+          "![From gross to net sales](https://placehold.co/900x260/dbeafe/1e3a8a/png?text=Gross+%E2%86%92+Discounts+%E2%86%92+Returns+%E2%86%92+Net+sales)",
+        ]
+      : []),
   ),
+  ...(TERM_EXTRAS[term_name ?? ""] ?? { fr_synonyms: "", en_synonyms: "", examples: "" }),
 }));
 
 const reports: Row[] = [
@@ -199,8 +281,14 @@ const reports: Row[] = [
       "",
       "## Refresh",
       "Every Monday at 6 AM from the **CRM** and **Commerce** datasets.",
+      "",
+      "![Sales Performance preview](https://placehold.co/900x320/ede9fe/5b21b6/png?text=Sales+Performance+dashboard)",
+      "",
+      "### Tips",
+      "Use the *region* filter first, it makes every page faster.",
     ),
     hexa_color_code: "#7C3AED",
+    url: "https://example.com/reports/sales-performance",
   },
   {
     report_name: "Monthly Finance Review",
@@ -219,6 +307,7 @@ const reports: Row[] = [
     summary: "Segments, activity and churn of our customer base.",
     description: md("## Audience", "Customer success managers.", "", "## Refresh", "Daily."),
     hexa_color_code: "#0891B2",
+    url: "https://example.com/reports/customer-health",
   },
 ];
 
@@ -237,20 +326,21 @@ const pages: Row[] = [
 }));
 
 const sections: Row[] = [
-  ["Overview", "Weekly KPIs", "Net sales, orders and average order value."],
-  ["Overview", "Sales trend", "Net sales over the last 12 weeks."],
-  ["Pipeline", "Pipeline funnel", "Open pipeline by stage."],
-  ["Pipeline", "Win rate by rep", "Win rate for each sales rep."],
-  ["Revenue", "Revenue bridge", "From last month's revenue to this month's."],
-  ["Revenue", "Recurring revenue", "MRR and ARR trend."],
-  ["Margin", "Margin by product", "Gross margin and margin rate per product line."],
-  ["Segments", "Segment mix", "Active customers per segment."],
-  ["Churn", "Churn trend", "Monthly churn rate."],
-  ["Churn", "Retention cohort", "Net revenue retention by signup cohort."],
-].map(([page_name, section_name, summary]) => ({
+  ["Overview", "Weekly KPIs", "Net sales, orders and average order value.", "0,0,1000,200"],
+  ["Overview", "Sales trend", "Net sales over the last 12 weeks.", "0,200,1000,400"],
+  ["Pipeline", "Pipeline funnel", "Open pipeline by stage.", "0,0,600,500"],
+  ["Pipeline", "Win rate by rep", "Win rate for each sales rep.", "600,0,400,500"],
+  ["Revenue", "Revenue bridge", "From last month's revenue to this month's.", "0,0,1000,350"],
+  ["Revenue", "Recurring revenue", "MRR and ARR trend.", "0,350,1000,350"],
+  ["Margin", "Margin by product", "Gross margin and margin rate per product line.", "0,0,1000,500"],
+  ["Segments", "Segment mix", "Active customers per segment.", "0,0,1000,450"],
+  ["Churn", "Churn trend", "Monthly churn rate.", "0,0,1000,300"],
+  ["Churn", "Retention cohort", "Net revenue retention by signup cohort.", "0,300,1000,400"],
+].map(([page_name, section_name, summary, position]) => ({
   page_name: page_name ?? "",
   section_name: section_name ?? "",
   summary: summary ?? "",
+  position: position ?? "",
   description: md(
     summary ?? "",
     "",
@@ -265,18 +355,21 @@ const datasets: Row[] = [
     summary: "Accounts and opportunities from the CRM.",
     description: md("## Source", "Synced every hour from the CRM API.", "", "## Owner", "Sales operations."),
     hexa_color_code: "#4F46E5",
+    url: "https://example.com/datasets/crm",
   },
   {
     dataset_name: "Commerce",
     summary: "Orders and order lines from the e-commerce platform.",
     description: md("## Source", "Nightly export from the order database."),
     hexa_color_code: "#EA580C",
+    url: "https://example.com/datasets/commerce",
   },
   {
     dataset_name: "Billing",
     summary: "Invoices and subscriptions from the billing system.",
     description: md("## Source", "Daily snapshot of the billing system.", "", "> Amounts are stored in cents."),
     hexa_color_code: "#16A34A",
+    url: "https://example.com/datasets/billing",
   },
 ];
 
@@ -293,6 +386,99 @@ const tables: Row[] = [
   summary: summary ?? "",
   description: md(summary ?? "", "", "Primary key is the first field of the table."),
 }));
+
+const FIELD_EXTRAS: Record<string, Row> = {
+  "crm.account.account_id": {
+    formula: "",
+    fr_synonyms: "identifiant compte, id client",
+    en_synonyms: "customer id, account key",
+    examples: "ACC-00123; ACC-00124",
+  },
+  "crm.account.segment": {
+    formula: "CASE WHEN employees < 50 THEN 'SMB' WHEN employees <= 1000 THEN 'Mid-market' ELSE 'Enterprise' END",
+    fr_synonyms: "segment client, taille",
+    en_synonyms: "tier, size band",
+    examples: "SMB; Mid-market; Enterprise",
+  },
+  "crm.account.churned_at": {
+    formula: "",
+    fr_synonyms: "date de départ, date d'attrition",
+    en_synonyms: "churn date, lost date",
+    examples: "2026-02-28; null for active accounts",
+  },
+  "crm.opportunity.opportunity_id": {
+    formula: "",
+    fr_synonyms: "identifiant affaire",
+    en_synonyms: "deal id",
+    examples: "OPP-9001",
+  },
+  "crm.opportunity.stage": {
+    formula: "",
+    fr_synonyms: "étape, phase du pipeline",
+    en_synonyms: "pipeline step, deal stage",
+    examples: "Qualified; Proposal; Negotiation; Won; Lost",
+  },
+  "crm.opportunity.amount": {
+    formula: "SUM(line_amount)",
+    fr_synonyms: "montant, valeur de l'affaire",
+    en_synonyms: "deal size, value",
+    examples: "25000.00; 120000.00",
+  },
+  "crm.opportunity.owner": {
+    formula: "",
+    fr_synonyms: "commercial, responsable",
+    en_synonyms: "sales rep, account executive",
+    examples: "Alice Martin; Bob Chen",
+  },
+  "commerce.order.order_id": {
+    formula: "",
+    fr_synonyms: "numéro de commande",
+    en_synonyms: "order number",
+    examples: "ORD-10452",
+  },
+  "commerce.order.ordered_at": {
+    formula: "",
+    fr_synonyms: "date de commande",
+    en_synonyms: "purchase date, order date",
+    examples: "2026-03-02 14:31:08",
+  },
+  "commerce.order.net_amount": {
+    formula: "gross_amount - discount_amount - returned_amount",
+    fr_synonyms: "montant net, CA net",
+    en_synonyms: "net sales amount, net revenue",
+    examples: "110.50; 2499.00",
+  },
+  "commerce.order_line.product_line": {
+    formula: "",
+    fr_synonyms: "gamme de produits, famille",
+    en_synonyms: "product family, category",
+    examples: "Hardware; Software; Services",
+  },
+  "commerce.order_line.cost": {
+    formula: "quantity * unit_cost",
+    fr_synonyms: "coût des marchandises vendues, coût de revient",
+    en_synonyms: "COGS, cost of sales",
+    examples: "62.40; 15.00",
+  },
+  "billing.subscription.monthly_price": {
+    formula: "yearly_price / 12",
+    fr_synonyms: "prix mensuel, mensualité",
+    en_synonyms: "MRR contribution, monthly fee",
+    examples: "49.00; 199.00",
+  },
+  "billing.subscription.status": {
+    formula: "",
+    fr_synonyms: "statut, état de l'abonnement",
+    en_synonyms: "state, lifecycle status",
+    examples: "active; paused; cancelled",
+  },
+  "billing.invoice.recognised_amount": {
+    formula: "invoice_amount * days_in_period / days_in_contract",
+    fr_synonyms: "montant comptabilisé, produit reconnu",
+    en_synonyms: "booked amount, earned amount",
+    examples: "1000.00; 83.33",
+  },
+};
 
 const fields: Row[] = [
   ["crm.account", "crm.account.account_id", "Unique account identifier.", "string"],
@@ -314,7 +500,17 @@ const fields: Row[] = [
   table_name: table_name ?? "",
   field_name: field_name ?? "",
   summary: summary ?? "",
-  description: md(`**Type:** \`${type}\``, "", summary ?? "", "", "- Nullable: no", "- PII: no"),
+  description: md(
+    `## ${field_name?.split(".").pop()}`,
+    `**Type:** \`${type}\``,
+    "",
+    `*${summary}*`,
+    "",
+    "### Constraints",
+    "- Nullable: no",
+    "- PII: no",
+  ),
+  ...(FIELD_EXTRAS[field_name ?? ""] ?? { formula: "", fr_synonyms: "", en_synonyms: "", examples: "" }),
 }));
 
 const pairs = (key: string, value: string, list: [string, string[]][]): Row[] =>

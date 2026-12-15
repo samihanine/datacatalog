@@ -43,19 +43,36 @@ write and reads the file again instead.
 
 ## 3. Excel schema
 
-| Scope      | Level 1                       | Level 2                  | Level 3                             |
-| ---------- | ----------------------------- | ------------------------ | ----------------------------------- |
-| Glossary   | `domain` (+ hexa_color_code)  | `category` (domain_name) | `term` (domain_name, category_name) |
-| Usage      | `report` (+ hexa_color_code)  | `page` (report_name)     | `section` (page_name)               |
-| Dictionary | `dataset` (+ hexa_color_code) | `table` (dataset_name)   | `field` (table_name)                |
+| Scope      | Level 1                            | Level 2                  | Level 3                             |
+| ---------- | ---------------------------------- | ------------------------ | ----------------------------------- |
+| Glossary   | `domain` (+ hexa_color_code)       | `category` (domain_name) | `term` (domain_name, category_name) |
+| Usage      | `report` (+ hexa_color_code, url)  | `page` (report_name)     | `section` (page_name, position)     |
+| Dictionary | `dataset` (+ hexa_color_code, url) | `table` (dataset_name)   | `field` (table_name, formula)       |
 
 Every entity sheet has `<sheet>_name`, `summary` (one or two short sentences, plain text) and `description`
-(Markdown). Two relation sheets link the scopes: `section_term` (section_name, term_name) and `section_field`
-(section_name, field_name).
+(Markdown). `term` and `field` also have `fr_synonyms`, `en_synonyms` and `examples`. Two relation sheets link the
+scopes: `section_term` (section_name, term_name) and `section_field` (section_name, field_name).
+
+| Column                       | Format                                                                                   |
+| ---------------------------- | ---------------------------------------------------------------------------------------- |
+| `url`                        | A public link starting with `http://` or `https://`                                      |
+| `position`                   | `x,y,w,h`, for example `0,200,1000,400`. Drawn as a page layout on the page and sections |
+| `fr_synonyms`, `en_synonyms` | `word1, word2, ...`                                                                      |
+| `examples`                   | Separated by `;` or a line break, so one example may contain commas                      |
+| `hexa_color_code`            | `#RRGGBB`                                                                                |
+
+`description` supports Markdown: headings, **bold**, _italic_, lists, tables, links and images
+(`![alt](https://public-url/image.png)`). A broken image URL shows its alt text instead.
 
 Names must be unique within a sheet. Field names are global, so prefix them with their table
-(`crm.account.segment`), as the sample data does. Problems such as a duplicate name or a link to a missing row are
-listed behind the warning button in the header.
+(`crm.account.segment`), as the sample data does. Problems such as a duplicate name, a bad url or position, or a link
+to a missing row are listed behind the warning button in the header.
+
+## 3b. Search
+
+The **Search** tab looks in every sheet at once and ranks matches by where the words are found:
+**name › synonym › summary › description** (formula and examples count as description). Every word of the query must
+match, ignoring case and accents. `⌘K` / `Ctrl+K` opens a quick search from anywhere.
 
 ## 4. Repo structure
 
@@ -67,6 +84,7 @@ src/
     model.ts             Builds the tree and the cross-scope links (term ↔ section ↔ field)
     catalog-context.tsx  Open, remember, poll and write the file
     file-access.ts       File System Access API helpers
+    search.ts            Ranked search across all entities
     sample-data.ts       Sample sales and finance catalog
   routes/                Root layout and the scope page (TanStack Router, hash history)
   components/catalog/    Header, navigation columns, detail view, linked items, search, start screen

@@ -10,6 +10,37 @@ import {
   type TableName,
 } from "./schema";
 
+export interface Position {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** "mot1, mot2" → ["mot1", "mot2"] */
+export const splitList = (value: string | undefined) =>
+  (value ?? "")
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+/** Examples are separated by a semicolon or a line break, so an example can contain commas. */
+export const splitExamples = (value: string | undefined) =>
+  (value ?? "")
+    .split(/[;\n]/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+/** "x,y,w,h" with four non-negative numbers, otherwise undefined. */
+export function parsePosition(value: string | undefined): Position | undefined {
+  const parts = (value ?? "").split(",").map((part) => part.trim());
+  if (parts.length !== 4 || parts.some((part) => !/^\d+(\.\d+)?$/.test(part))) return undefined;
+  const [x, y, w, h] = parts.map(Number) as [number, number, number, number];
+  return { x, y, w, h };
+}
+
+export const isHttpUrl = (value: string | undefined) => /^https?:\/\/\S+$/i.test(value ?? "");
+
 export interface Entity {
   key: string;
   table: TableName;
@@ -18,6 +49,12 @@ export interface Entity {
   name: string;
   summary: string;
   description: string;
+  url?: string;
+  position?: Position;
+  frSynonyms: string[];
+  enSynonyms: string[];
+  formula: string;
+  examples: string[];
   /** Own color for level 1, inherited from the level-1 ancestor otherwise. */
   color?: string;
   parent?: Entity;
@@ -71,6 +108,15 @@ export function buildCatalog(data: CatalogData): Catalog {
           issues.push({ table, message: `A row in "${table}" has no ${nameColumn(table)}.` });
           continue;
         }
+        if (row.url && !isHttpUrl(row.url)) {
+          issues.push({ table, message: `"${name}" has a url that does not start with http:// or https://.` });
+        }
+        if (row.position && !parsePosition(row.position)) {
+          issues.push({
+            table,
+            message: `"${name}" has a position "${row.position}". Expected x,y,w,h, for example 0,200,1000,400.`,
+          });
+        }
         const key = entityKey(table, name);
         if (byKey.has(key)) {
           issues.push({
@@ -88,6 +134,12 @@ export function buildCatalog(data: CatalogData): Catalog {
           summary: row.summary ?? "",
           description: row.description ?? "",
           color: level === 1 ? normalizeColor(row[COLOR_COLUMN]) : undefined,
+          url: row.url || undefined,
+          position: parsePosition(row.position),
+          frSynonyms: splitList(row.fr_synonyms),
+          enSynonyms: splitList(row.en_synonyms),
+          formula: row.formula ?? "",
+          examples: splitExamples(row.examples),
           children: [],
           row,
         };

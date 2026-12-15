@@ -1,6 +1,6 @@
 import { Menu } from "@base-ui/react/menu";
 import { Popover } from "@base-ui/react/popover";
-import { Link, useParams } from "@tanstack/react-router";
+import { Link, useParams, useRouterState } from "@tanstack/react-router";
 import {
   DownloadIcon,
   FileSpreadsheetIcon,
@@ -22,7 +22,8 @@ import { BrandMark } from "./brand";
 export function AppHeader({ onSearch }: { onSearch: () => void }) {
   const params = useParams({ strict: false }) as { scope?: ScopeId };
   const { catalog } = useCatalog();
-  const active = params.scope ?? "glossary";
+  const onSearchPage = useRouterState({ select: (state) => state.location.pathname === "/search" });
+  const active = onSearchPage ? undefined : (params.scope ?? "glossary");
 
   return (
     <header className="flex flex-col gap-4 border-b px-5 py-4 lg:flex-row lg:items-center lg:gap-6 lg:px-7">
@@ -71,6 +72,24 @@ export function AppHeader({ onSearch }: { onSearch: () => void }) {
             </Link>
           );
         })}
+        <Link
+          to="/search"
+          search={{}}
+          className={cn(
+            "focus-visible:ring-ring/50 relative flex h-11 items-center gap-2.5 rounded-full px-5 text-[15px] font-medium transition-colors outline-none focus-visible:ring-3",
+            onSearchPage ? "text-background" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+          )}
+        >
+          {onSearchPage && (
+            <motion.span
+              layoutId="scope-pill"
+              className="bg-foreground absolute inset-0 rounded-full shadow-md"
+              transition={{ type: "spring", stiffness: 420, damping: 34 }}
+            />
+          )}
+          <SearchIcon className="relative size-[18px]" />
+          <span className="relative">Search</span>
+        </Link>
       </nav>
 
       <div className="flex items-center gap-2 lg:ml-0">
