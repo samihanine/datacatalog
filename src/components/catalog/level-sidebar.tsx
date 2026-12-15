@@ -1,7 +1,8 @@
 import { Link } from "@tanstack/react-router";
-import { ChevronDownIcon, SearchIcon, XIcon } from "lucide-react";
+import { ChevronRightIcon, SearchIcon, XIcon } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import { TABLE_ICONS } from "@/catalog/icons";
 import { type Entity, pathOf } from "@/catalog/model";
 import { linkTo } from "@/catalog/navigation";
 import type { ScopeDef } from "@/catalog/schema";
@@ -10,7 +11,6 @@ import { cn } from "@/lib/utils";
 import { entityStyle } from "./entity-chip";
 
 export const SIDEBAR_WIDTH = 240;
-const INDENT = 14;
 
 interface LevelSidebarProps {
   scope: ScopeDef;
@@ -114,112 +114,71 @@ function FilterResults({ roots, query, onPick }: { roots: Entity[]; query: strin
 }
 
 /**
- * Three dropdowns, one per level, always visible. Only one is open at a time: the deepest level you can pick from,
- * or the one you click. Levels below an empty choice are greyed out until the level above is chosen.
+ * One tree for the whole scope. Every first-level element is always listed; only the selected one shows its children,
+ * and the selected child shows its own.
  */
-function Levels({ scope, roots, chain }: LevelSidebarProps) {
-  const defaultOpen = Math.min(chain.length, 2);
-  const [override, setOverride] = useState<number | undefined>();
-  const selectionKey = chain.map((entity) => entity.key).join("|");
+function Levels({ roots, chain }: LevelSidebarProps) {
+  return (
+    <ul className="flex flex-col gap-0.5 px-2">
+      {roots.map((entity) => (
+        <TreeNode key={entity.key} entity={entity} chain={chain} />
+      ))}
+    </ul>
+  );
+}
 
-  // A new selection opens the next level again.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reset only when the selection changes
-  useEffect(() => setOverride(undefined), [selectionKey]);
-
-  const openLevel = override ?? defaultOpen;
+function TreeNode({ entity, chain }: { entity: Entity; chain: Entity[] }) {
+  const link = linkTo(entity);
+  const inChain = chain.includes(entity);
+  const isLast = chain[chain.length - 1] === entity;
+  const isOpen = inChain && entity.level < 3;
+  const Icon = entity.level === 1 ? TABLE_ICONS[entity.table] : undefined;
 
   return (
-    <div className="flex flex-col gap-1.5 px-2">
-      {scope.labels.map((label, level) => {
-        const parent = level === 0 ? undefined : chain[level - 1];
-        const enabled = level === 0 || Boolean(parent);
-        const items = level === 0 ? roots : (parent?.children ?? []);
-        const picked = chain[level];
-        const isOpen = enabled && level === openLevel;
-        const singular = scope.singular[level]?.toLowerCase() ?? "";
-
-        return (
-          <div key={label} style={{ marginLeft: level * INDENT }}>
-            <button
-              type="button"
-              disabled={!enabled}
-              aria-expanded={isOpen}
-              onClick={() => setOverride(isOpen ? -1 : level)}
-              style={entityStyle(picked?.color)}
-              className={cn(
-                "bg-background flex w-full items-center gap-2 rounded-md border px-2.5 py-1.5 text-left transition-colors",
-                enabled ? "hover:border-foreground/30" : "cursor-not-allowed opacity-50",
-                isOpen && "border-foreground/30",
-              )}
-            >
-              <span className="min-w-0 flex-1">
-                <span className="text-muted-foreground/80 block text-[10px] font-medium tracking-wider uppercase">
-                  {label}
-                  {enabled && <span className="ml-1.5 tabular-nums">{items.length}</span>}
-                </span>
-                <span className="flex items-center gap-1.5 text-sm">
-                  {picked && <span className="size-1.5 shrink-0 rounded-full bg-[var(--entity)]" />}
-                  <span className={cn("truncate", picked ? "font-semibold" : "text-muted-foreground")}>
-                    {picked
-                      ? picked.name
-                      : enabled
-                        ? `Choose a ${singular}`
-                        : `Choose a ${scope.singular[level - 1]?.toLowerCase()} first`}
-                  </span>
-                </span>
-              </span>
-              <ChevronDownIcon
-                className={cn("text-muted-foreground size-4 shrink-0 transition-transform", isOpen && "rotate-180")}
-              />
-            </button>
-
-            <AnimatePresence initial={false}>
-              {isOpen && (
-                <motion.div
-                  initial={{ height: 0, opacity: 0 }}
-                  animate={{ height: "auto", opacity: 1 }}
-                  exit={{ height: 0, opacity: 0 }}
-                  transition={{ duration: 0.15 }}
-                  className="overflow-hidden"
-                >
-                  <ul className="bg-background mt-1 max-h-72 scrollbar-thin overflow-y-auto rounded-md border p-1">
-                    {items.length === 0 && (
-                      <li className="text-muted-foreground px-2 py-2 text-sm">No {label.toLowerCase()} yet</li>
-                    )}
-                    {items.map((entity) => {
-                      const link = linkTo(entity);
-                      const selected = entity === picked;
-                      return (
-                        <li key={entity.key}>
-                          <Link
-                            to="/$scope"
-                            params={link.params}
-                            search={link.search}
-                            title={entity.summary || undefined}
-                            style={entityStyle(entity.color)}
-                            className={cn(
-                              "focus-visible:ring-ring/50 relative flex items-center gap-2 rounded px-2 py-1.5 text-sm transition-colors outline-none focus-visible:ring-2",
-                              selected ? "bg-muted font-semibold" : "hover:bg-muted/60",
-                            )}
-                          >
-                            <span className="size-1.5 shrink-0 rounded-full bg-[var(--entity)]" />
-                            <span className="min-w-0 flex-1 truncate">{entity.name}</span>
-                            {entity.level < 3 && (
-                              <span className="text-muted-foreground/70 text-xs tabular-nums">
-                                {entity.children.length}
-                              </span>
-                            )}
-                          </Link>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-        );
-      })}
-    </div>
+    <li>
+      <Link
+        to="/$scope"
+        params={link.params}
+        search={link.search}
+        title={entity.summary || undefined}
+        style={entityStyle(entity.color)}
+        className={cn(
+          "focus-visible:ring-ring/50 flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm transition-colors outline-none focus-visible:ring-2",
+          isLast ? "bg-background font-semibold shadow-[inset_0_0_0_1px_var(--border)]" : "hover:bg-background/70",
+          inChain && !isLast && "font-semibold",
+          !inChain && entity.level === 1 && "font-medium",
+        )}
+      >
+        {Icon ? (
+          <Icon className="size-4 shrink-0 text-[var(--entity)]" />
+        ) : (
+          <span className="size-1.5 shrink-0 rounded-full bg-[var(--entity)]" />
+        )}
+        <span className="min-w-0 flex-1 truncate">{entity.name}</span>
+        {entity.level < 3 && (
+          <ChevronRightIcon
+            className={cn("text-muted-foreground size-4 shrink-0 transition-transform", isOpen && "rotate-90")}
+          />
+        )}
+      </Link>
+      <AnimatePresence initial={false}>
+        {isOpen && (
+          <motion.ul
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.15 }}
+            className="border-border mt-0.5 ml-4 flex flex-col gap-0.5 overflow-hidden border-l pl-1.5"
+          >
+            {entity.children.length === 0 && (
+              <li className="text-muted-foreground px-2 py-1.5 text-sm">Nothing here yet</li>
+            )}
+            {entity.children.map((child) => (
+              <TreeNode key={child.key} entity={child} chain={chain} />
+            ))}
+          </motion.ul>
+        )}
+      </AnimatePresence>
+    </li>
   );
 }

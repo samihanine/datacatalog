@@ -82,8 +82,7 @@ sections with a `position`), **Synonyms** (terms and fields: an English card and
 **Dictionary**, whichever are not the element's own scope). With nothing selected, the first level is shown as a
 plain centered list.
 
-The level sidebar starts with a filter box that finds elements of the scope by name (parents shown in grey). Below it, it is a single column: finished levels fold into one line, the current level is open, and each level is
-indented a little more than its parent.
+The level sidebar (light grey) starts with a filter box that finds elements of the scope by name (parents shown in grey). Below it is a tree: all level-1 items are always listed, and only the selected one shows its children (and the selected child its own), with a left guide line and a light background on the selected leaf.
 
 ## 4. Repo structure
 
