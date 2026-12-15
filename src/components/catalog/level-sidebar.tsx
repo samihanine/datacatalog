@@ -132,7 +132,7 @@ function TreeNode({ entity, chain }: { entity: Entity; chain: Entity[] }) {
   const inChain = chain.includes(entity);
   const isLast = chain[chain.length - 1] === entity;
   const isOpen = inChain && entity.level < 3;
-  const Icon = entity.level === 1 ? TABLE_ICONS[entity.table] : undefined;
+  const Icon = TABLE_ICONS[entity.table];
 
   return (
     <li>
@@ -149,10 +149,13 @@ function TreeNode({ entity, chain }: { entity: Entity; chain: Entity[] }) {
           !inChain && entity.level === 1 && "font-medium",
         )}
       >
-        {Icon ? (
-          <Icon className="size-4 shrink-0 text-[var(--entity)]" />
-        ) : (
-          <span className="size-1.5 shrink-0 rounded-full bg-[var(--entity)]" />
+        {Icon && (
+          <Icon
+            className={cn(
+              "shrink-0",
+              entity.level === 1 ? "size-4 text-[var(--entity)]" : "text-muted-foreground size-3.5",
+            )}
+          />
         )}
         <span className="min-w-0 flex-1 truncate">{entity.name}</span>
         {entity.level < 3 && (
