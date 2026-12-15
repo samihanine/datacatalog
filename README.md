@@ -1,0 +1,74 @@
+# Datacatalog
+
+A data catalog that reads everything from one local Excel file: a business **glossary**, report **usage** and a data
+**dictionary**, linked together.
+
+React + TypeScript + Vite + Tailwind + shadcn/ui (Base UI) + TanStack Router + Bun, based on `react-sandbox`.
+
+## 1. Run it
+
+```bash
+bun install
+bun dev
+```
+
+Open http://localhost:5173 in **Chrome or Edge**. They are the only browsers that let a web page write back to a
+local file (File System Access API). In Firefox or Safari the app still works, but it reads a copy of the file and
+structure changes can only be downloaded.
+
+| Command              | What it does                                               |
+| -------------------- | ---------------------------------------------------------- |
+| `bun dev`            | Start the dev server at http://localhost:5173 (hot reload) |
+| `bun run build:html` | Build everything into **one file**: `dist-html/index.html` |
+| `bun run build`      | Classic build (several files) into `dist/`                 |
+| `bun run test`       | Unit tests of the Excel engine (Vitest)                    |
+| `bun run check`      | Typecheck + lint + tests + build, run it before sharing    |
+
+## 2. How it works
+
+1. On first launch, pick an `.xlsx` file (a new empty workbook is fine). The app remembers it; next time the browser
+   only asks you to confirm access.
+2. If the workbook is empty, choose **empty tables** or **sample data**. If some sheets or columns are missing, the app
+   adds them. It never deletes or edits a row.
+3. Edit the data in Excel and save: the app picks up the change within two seconds (or click **Reload**).
+
+On every read the app also keeps the workbook tidy, and writes the file only when something changed:
+
+- each sheet holds one Excel table starting in `A1`, with a light blue header and borders on every cell;
+- `domain_name`, `report_name` and `dataset_name` cells are filled with the color of their `hexa_color_code`;
+- every `*_name` column that points to another sheet has a dropdown list of that sheet's names.
+
+If the file changed on disk between the read and the write (you saved in Excel at that moment), the app does not
+write and reads the file again instead.
+
+## 3. Excel schema
+
+| Scope      | Level 1                       | Level 2                  | Level 3                             |
+| ---------- | ----------------------------- | ------------------------ | ----------------------------------- |
+| Glossary   | `domain` (+ hexa_color_code)  | `category` (domain_name) | `term` (domain_name, category_name) |
+| Usage      | `report` (+ hexa_color_code)  | `page` (report_name)     | `section` (page_name)               |
+| Dictionary | `dataset` (+ hexa_color_code) | `table` (dataset_name)   | `field` (table_name)                |
+
+Every entity sheet has `<sheet>_name`, `summary` (one or two short sentences, plain text) and `description`
+(Markdown). Two relation sheets link the scopes: `section_term` (section_name, term_name) and `section_field`
+(section_name, field_name).
+
+Names must be unique within a sheet. Field names are global, so prefix them with their table
+(`crm.account.segment`), as the sample data does. Problems such as a duplicate name or a link to a missing row are
+listed behind the warning button in the header.
+
+## 4. Repo structure
+
+```
+src/
+  catalog/
+    schema.ts            The 11 sheets, their columns, scopes and levels
+    excel.ts             Read, create, repair and format the workbook (ExcelJS)
+    model.ts             Builds the tree and the cross-scope links (term ↔ section ↔ field)
+    catalog-context.tsx  Open, remember, poll and write the file
+    file-access.ts       File System Access API helpers
+    sample-data.ts       Sample sales and finance catalog
+  routes/                Root layout and the scope page (TanStack Router, hash history)
+  components/catalog/    Header, navigation columns, detail view, linked items, search, start screen
+  components/ui/         shadcn/ui components
+```

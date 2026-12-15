@@ -1,0 +1,265 @@
+import type ExcelJS from "exceljs";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
+import { downloadBlob } from "@/lib/utils";
+import {
+  analyzeWorkbook,
+  createWorkbook,
+  formatWorkbook,
+  loadWorkbook,
+  readCatalogData,
+  type StructureReport,
+  saveWorkbook,
+  setupWorkbook,
+} from "./excel";
+import {
+  canWriteFiles,
+  forgetHandle,
+  hasPermission,
+  pickExcelFile,
+  rememberHandle,
+  storedHandle,
+  writeFile,
+} from "./file-access";
+import { buildCatalog, type Catalog } from "./model";
+
+type Source = { kind: "file"; handle: FileSystemFileHandle } | { kind: "upload"; file: File } | { kind: "demo" };
+
+export type Status = "starting" | "welcome" | "reconnect" | "loading" | "setup" | "ready" | "error";
+
+interface CatalogState {
+  status: Status;
+  fileName?: string;
+  /** False for uploads and the demo: changes stay in memory and can be downloaded. */
+  canWrite: boolean;
+  kind?: Source["kind"];
+  catalog?: Catalog;
+  report?: StructureReport;
+  error?: string;
+  syncedAt?: Date;
+  /** True when the in-memory workbook holds structure or formatting not yet saved anywhere. */
+  pendingDownload: boolean;
+}
+
+interface CatalogApi extends CatalogState {
+  pickFile: () => Promise<void>;
+  reconnect: () => Promise<void>;
+  openUpload: (file: File) => Promise<void>;
+  openDemo: () => void;
+  runSetup: (options: { sampleData: boolean }) => Promise<void>;
+  reload: () => Promise<void>;
+  close: () => Promise<void>;
+  download: () => Promise<void>;
+}
+
+const CatalogContext = createContext<CatalogApi | null>(null);
+
+const POLL_MS = 2000;
+const DEMO_NAME = "datacatalog-sample.xlsx";
+
+export function CatalogProvider({ children }: { children: ReactNode }) {
+  const [state, setState] = useState<CatalogState>({ status: "starting", canWrite: false, pendingDownload: false });
+  const source = useRef<Source | undefined>(undefined);
+  const workbook = useRef<ExcelJS.Workbook | undefined>(undefined);
+  const lastModified = useRef(0);
+  const busy = useRef(false);
+  const warnedWrite = useRef(0);
+
+  const patch = useCallback((next: Partial<CatalogState>) => setState((s) => ({ ...s, ...next })), []);
+
+  const show = useCallback(
+    (wb: ExcelJS.Workbook, extra: Partial<CatalogState> = {}) => {
+      workbook.current = wb;
+      patch({
+        status: "ready",
+        catalog: buildCatalog(readCatalogData(wb)),
+        report: undefined,
+        error: undefined,
+        syncedAt: new Date(),
+        ...extra,
+      });
+    },
+    [patch],
+  );
+
+  /** Writes the workbook back, unless the file changed on disk since it was read (someone saved it in Excel). */
+  const persist = useCallback(async (wb: ExcelJS.Workbook): Promise<"saved" | "stale" | "failed" | "readonly"> => {
+    const src = source.current;
+    if (src?.kind !== "file") return "readonly";
+    try {
+      const onDisk = await src.handle.getFile();
+      if (onDisk.lastModified !== lastModified.current) return "stale";
+      await writeFile(src.handle, await saveWorkbook(wb));
+      lastModified.current = (await src.handle.getFile()).lastModified;
+      return "saved";
+    } catch (error) {
+      if (warnedWrite.current !== lastModified.current) {
+        warnedWrite.current = lastModified.current;
+        toast.warning("Could not update the Excel file", {
+          description: "It may be open and locked by Excel. Close it there, then click Reload.",
+        });
+      }
+      console.warn(error);
+      return "failed";
+    }
+  }, []);
+
+  const load = useCallback(
+    async (src: Source, options: { silent?: boolean } = {}) => {
+      if (busy.current) return;
+      busy.current = true;
+      source.current = src;
+      const canWrite = src.kind === "file";
+      if (!options.silent) patch({ status: "loading", canWrite, kind: src.kind, error: undefined });
+      try {
+        let wb: ExcelJS.Workbook;
+        let fileName = DEMO_NAME;
+        if (src.kind === "demo") {
+          wb = createWorkbook({ sampleData: true });
+        } else {
+          const file = src.kind === "file" ? await src.handle.getFile() : src.file;
+          fileName = file.name;
+          lastModified.current = file.lastModified;
+          wb = await loadWorkbook(await file.arrayBuffer());
+        }
+        const report = analyzeWorkbook(wb);
+        if (report.needsSetup) {
+          workbook.current = wb;
+          patch({ status: "setup", report, fileName, canWrite, catalog: undefined });
+          return;
+        }
+        const changed = formatWorkbook(wb);
+        const result = changed ? await persist(wb) : "saved";
+        show(wb, { fileName, canWrite, pendingDownload: src.kind === "demo" || result === "readonly" });
+      } catch (error) {
+        console.error(error);
+        if (options.silent) {
+          // Probably read while Excel was still saving: keep the last good version, the next save retries.
+          toast.warning("Could not read the latest version of the file", {
+            id: "reload-failed",
+            description: error instanceof Error ? error.message : undefined,
+          });
+          return;
+        }
+        patch({
+          status: "error",
+          error: error instanceof Error ? error.message : "This file could not be read as an Excel workbook.",
+        });
+      } finally {
+        busy.current = false;
+      }
+    },
+    [patch, persist, show],
+  );
+
+  // On start, reopen the last file if the browser still allows it.
+  useEffect(() => {
+    void (async () => {
+      const handle = await storedHandle();
+      if (!handle) return patch({ status: "welcome" });
+      if (await hasPermission(handle).catch(() => false)) return load({ kind: "file", handle });
+      source.current = { kind: "file", handle };
+      patch({ status: "reconnect", fileName: handle.name });
+    })();
+  }, [load, patch]);
+
+  // Pick up changes saved from Excel: poll while the tab is visible, and check again on focus.
+  useEffect(() => {
+    if (state.status !== "ready" || !state.canWrite) return;
+    const check = async () => {
+      const src = source.current;
+      if (src?.kind !== "file" || busy.current || document.visibilityState !== "visible") return;
+      try {
+        const file = await src.handle.getFile();
+        if (file.lastModified !== lastModified.current) await load(src, { silent: true });
+      } catch {
+        // The file was moved or deleted: keep showing the last version.
+      }
+    };
+    const id = setInterval(check, POLL_MS);
+    window.addEventListener("focus", check);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener("focus", check);
+    };
+  }, [state.status, state.canWrite, load]);
+
+  const api = useMemo<CatalogApi>(
+    () => ({
+      ...state,
+      pickFile: async () => {
+        if (!canWriteFiles) {
+          // Firefox and Safari: read the file once, changes can only be downloaded.
+          const input = Object.assign(document.createElement("input"), { type: "file", accept: ".xlsx" });
+          input.onchange = () => {
+            const file = input.files?.[0];
+            if (file) void load({ kind: "upload", file });
+          };
+          input.click();
+          return;
+        }
+        try {
+          const handle = await pickExcelFile();
+          if (!handle) return;
+          if (!(await hasPermission(handle, true))) {
+            toast.error("Write access was refused", { description: "The app needs it to set up and color the file." });
+            return;
+          }
+          await rememberHandle(handle);
+          await load({ kind: "file", handle });
+        } catch (error) {
+          toast.error("Could not open the file", { description: error instanceof Error ? error.message : undefined });
+        }
+      },
+      reconnect: async () => {
+        const src = source.current;
+        if (src?.kind !== "file") return;
+        if (await hasPermission(src.handle, true).catch(() => false)) await load(src);
+        else toast.error("Access to the file was refused");
+      },
+      openUpload: (file) => load({ kind: "upload", file }),
+      openDemo: () => void load({ kind: "demo" }),
+      runSetup: async ({ sampleData }) => {
+        const wb = workbook.current;
+        if (!wb) return;
+        setupWorkbook(wb, { sampleData });
+        formatWorkbook(wb);
+        const result = await persist(wb);
+        if (result === "stale" && source.current) {
+          // The file changed while the dialog was open: start again from what is on disk.
+          toast.info("The file changed in the meantime, reloading it");
+          return load(source.current);
+        }
+        show(wb, { pendingDownload: result !== "saved" });
+        toast.success(sampleData ? "Sample catalog created" : "Catalog sheets created");
+      },
+      reload: async () => {
+        if (source.current) await load(source.current);
+      },
+      close: async () => {
+        await forgetHandle();
+        source.current = undefined;
+        workbook.current = undefined;
+        setState({ status: "welcome", canWrite: false, pendingDownload: false });
+      },
+      download: async () => {
+        const wb = workbook.current;
+        if (!wb) return;
+        const blob = new Blob([await saveWorkbook(wb)], {
+          type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        });
+        downloadBlob(blob, state.fileName ?? DEMO_NAME);
+        patch({ pendingDownload: false });
+      },
+    }),
+    [state, load, persist, show, patch],
+  );
+
+  return <CatalogContext.Provider value={api}>{children}</CatalogContext.Provider>;
+}
+
+export function useCatalog() {
+  const api = useContext(CatalogContext);
+  if (!api) throw new Error("useCatalog must be used inside CatalogProvider");
+  return api;
+}
