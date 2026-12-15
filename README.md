@@ -74,15 +74,15 @@ The **Search** tab looks in every sheet at once and ranks matches by where the w
 **name › synonym › summary › description** (formula and examples count as description). Every word of the query must
 match, ignoring case and accents. `⌘K` / `Ctrl+K` opens a quick search from anywhere.
 
-## 3c. Sandbox
+## 3c. Element page
 
-The **Sandbox** tab compares layouts for the detail of an element (current, main and aside, facts strip, tabs, cards
-grid). They are all built from the same blocks (header, formula, page layout, description, examples, children, facts,
-synonyms, linked items); a block shows nothing when the element has no data for it, so the same layout adapts to every
-level and type. Pick a type in the sandbox to preview each layout. Nothing in the sandbox changes the app.
+An element opens as a header (name, type, summary, synonyms) followed by tabs. **Overview** is always there (formula,
+description, examples). The other tabs only appear when the element has something for them: **Layout** (pages and
+sections with a `position`), the children of levels 1 and 2, one tab per kind of link (**Glossary**, **Usage**,
+**Dictionary**, whichever are not the element's own scope) and **Details**.
 
-The level sidebar of the app is a single column: finished levels fold into one line, the current level is open, and each
-level is indented a little more than its parent.
+The level sidebar is a single column: finished levels fold into one line, the current level is open, and each level is
+indented a little more than its parent.
 
 ## 4. Repo structure
 

@@ -1,11 +1,9 @@
 import { Link } from "@tanstack/react-router";
-import { motion } from "motion/react";
 import { useMemo } from "react";
 import { SCOPE_ICONS } from "@/catalog/icons";
 import { type Catalog, type Entity, groupByRoot, relatedLeaves } from "@/catalog/model";
 import { linkTo } from "@/catalog/navigation";
 import { SCOPES, type ScopeDef, type ScopeId } from "@/catalog/schema";
-import { cn } from "@/lib/utils";
 import { ColorDot, entityStyle } from "./entity-chip";
 
 /** Items of one other scope linked to an entity, through its descendants and the sections, grouped by level 1. */
@@ -75,29 +73,3 @@ export function LinkedPanel({
 }
 
 export const otherScopes = (entity: Entity) => SCOPES.filter((s) => s.id !== entity.scope);
-
-export function RelatedPanels({
-  catalog,
-  entity,
-  className,
-}: {
-  catalog: Catalog;
-  entity: Entity;
-  className?: string;
-}) {
-  const related = useMemo(() => relatedLeaves(catalog, entity), [catalog, entity]);
-  return (
-    <div className={cn("flex flex-col gap-4", className)}>
-      {otherScopes(entity).map((scope, index) => (
-        <motion.div
-          key={`${entity.key}-${scope.id}`}
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: index * 0.05, duration: 0.2 }}
-        >
-          <LinkedPanel catalog={catalog} entity={entity} scope={scope} related={related} />
-        </motion.div>
-      ))}
-    </div>
-  );
-}

@@ -4,7 +4,6 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import {
   DownloadIcon,
   FileSpreadsheetIcon,
-  FlaskConicalIcon,
   FolderOpenIcon,
   LogOutIcon,
   RefreshCwIcon,
@@ -41,13 +40,13 @@ export function AppHeader({ onSearch }: { onSearch: () => void }) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
 
   return (
-    <header className="flex h-12 shrink-0 items-center gap-4 border-b px-4">
+    <header className="grid h-12 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-4 border-b px-4">
       <div className="flex items-center gap-2">
         <BrandMark />
         <span className="hidden text-sm font-semibold tracking-tight sm:block">Datacatalog</span>
       </div>
 
-      <nav className="flex min-w-0 scrollbar-thin items-center overflow-x-auto">
+      <nav className="flex min-w-0 scrollbar-thin items-center justify-center overflow-x-auto">
         {SCOPES.map((scope) => {
           const Icon = SCOPE_ICONS[scope.id];
           const active = pathname === `/${scope.id}`;
@@ -68,15 +67,9 @@ export function AppHeader({ onSearch }: { onSearch: () => void }) {
           Search
           {pathname === "/search" && <Underline />}
         </Link>
-        <Link to="/sandbox" className={tabClass(pathname === "/sandbox")}>
-          <FlaskConicalIcon className="size-4" />
-          Sandbox
-          {pathname === "/sandbox" && <Underline />}
-        </Link>
       </nav>
 
-      <div className="ml-auto flex items-center gap-1">
-        <FileStatus />
+      <div className="flex items-center justify-end gap-1">
         <Button
           variant="ghost"
           size="sm"
@@ -92,21 +85,6 @@ export function AppHeader({ onSearch }: { onSearch: () => void }) {
         <ThemeToggle />
       </div>
     </header>
-  );
-}
-
-function FileStatus() {
-  const { fileName, syncedAt, canWrite, kind } = useCatalog();
-  if (!fileName) return null;
-  return (
-    <span
-      className="text-muted-foreground mr-1 hidden items-center gap-1.5 text-xs xl:flex"
-      title={syncedAt ? `Last read at ${syncedAt.toLocaleTimeString()}` : undefined}
-    >
-      <span className={cn("size-1.5 rounded-full", canWrite ? "bg-emerald-500" : "bg-amber-500")} />
-      <span className="max-w-40 truncate">{fileName}</span>
-      <span>· {canWrite ? "live" : kind === "demo" ? "sample" : "read-only"}</span>
-    </span>
   );
 }
 

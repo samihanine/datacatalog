@@ -9,10 +9,9 @@ import {
   PaletteIcon,
   ShapesIcon,
 } from "lucide-react";
-import { motion } from "motion/react";
 import { type Entity, pathOf, scopeOf } from "@/catalog/model";
 import { linkTo } from "@/catalog/navigation";
-import { EntityIcon, entityStyle } from "./entity-chip";
+import { EntityIcon } from "./entity-chip";
 import { Markdown } from "./markdown";
 import { PageLayout } from "./page-layout";
 import { Panel } from "./panel";
@@ -256,26 +255,5 @@ export function SynonymsBlock({ entity }: { entity: Entity }) {
     <Panel title="Also called">
       <Synonyms entity={entity} />
     </Panel>
-  );
-}
-
-/** The layout used by the app today. */
-export function EntityDetail({ entity }: { entity: Entity }) {
-  return (
-    <motion.article
-      key={entity.key}
-      initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.2 }}
-      style={entityStyle(entity.color)}
-      className="flex flex-col gap-4"
-    >
-      <EntityHeader entity={entity} />
-      <FormulaBlock entity={entity} />
-      <LayoutBlock entity={entity} />
-      <DescriptionBlock entity={entity} />
-      <ExamplesBlock entity={entity} />
-      <ChildrenBlock entity={entity} />
-    </motion.article>
   );
 }
