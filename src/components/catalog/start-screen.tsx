@@ -22,20 +22,18 @@ import { BrandMark } from "./brand";
 export function StartScreen() {
   const { status } = useCatalog();
   return (
-    <div className="relative flex min-h-dvh items-center justify-center overflow-hidden p-4">
-      <div className="pointer-events-none absolute -top-40 -left-40 size-[520px] rounded-full bg-sky-400/20 blur-3xl" />
-      <div className="pointer-events-none absolute -right-40 -bottom-40 size-[520px] rounded-full bg-violet-400/20 blur-3xl" />
+    <div className="relative flex min-h-dvh items-center justify-center p-4">
       <div className="absolute top-4 right-4">
         <ThemeToggle />
       </div>
       <AnimatePresence mode="wait">
         <motion.div
           key={status}
-          initial={{ opacity: 0, y: 16, scale: 0.98 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: -8, scale: 0.98 }}
-          transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-          className="bg-background relative w-full max-w-xl rounded-[32px] border p-8 shadow-[0_24px_80px_-24px_rgba(0,0,0,0.25)] sm:p-10"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -4 }}
+          transition={{ duration: 0.2 }}
+          className="bg-card relative w-full max-w-md rounded-xl border p-7"
         >
           {status === "starting" || status === "loading" ? <Loading /> : null}
           {status === "welcome" && <Welcome />}
@@ -51,9 +49,9 @@ export function StartScreen() {
 function Title({ children, subtitle }: { children: ReactNode; subtitle?: ReactNode }) {
   return (
     <div className="flex flex-col items-start gap-5">
-      <BrandMark className="size-12 rounded-2xl" />
+      <BrandMark className="size-9 rounded-lg" />
       <div>
-        <h1 className="text-3xl font-semibold tracking-tight">{children}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">{children}</h1>
         {subtitle && <p className="text-muted-foreground mt-2 leading-relaxed">{subtitle}</p>}
       </div>
     </div>
@@ -81,7 +79,7 @@ function Welcome() {
         {SCOPES.map((scope) => {
           const Icon = SCOPE_ICONS[scope.id];
           return (
-            <div key={scope.id} className="bg-muted/60 rounded-2xl p-3.5">
+            <div key={scope.id} className="bg-muted/60 rounded-lg p-3.5">
               <Icon className="size-5" />
               <div className="mt-2 text-sm font-medium">{scope.label}</div>
               <div className="text-muted-foreground text-xs">{scope.labels.join(" › ")}</div>
@@ -89,11 +87,11 @@ function Welcome() {
           );
         })}
       </div>
-      <div className="mt-8 flex flex-col gap-2.5">
-        <Button size="lg" className="h-14 rounded-full text-base" onClick={() => void pickFile()}>
+      <div className="mt-6 flex flex-col gap-2">
+        <Button className="" onClick={() => void pickFile()}>
           <FolderOpenIcon /> Open an Excel file
         </Button>
-        <Button variant="ghost" size="lg" className="rounded-full" onClick={openDemo}>
+        <Button variant="ghost" onClick={openDemo}>
           <SparklesIcon /> Explore with sample data
         </Button>
       </div>
@@ -113,7 +111,7 @@ function Reconnect() {
       <Title subtitle="For your security, the browser asks again before the app can read and update the file.">
         Welcome back
       </Title>
-      <div className="bg-muted/40 mt-8 flex items-center gap-3 rounded-2xl border p-4">
+      <div className="bg-muted/40 mt-8 flex items-center gap-3 rounded-lg border p-4">
         <span className="grid size-11 place-items-center rounded-xl bg-emerald-600 text-white">
           <FileSpreadsheetIcon className="size-5" />
         </span>
@@ -122,11 +120,11 @@ function Reconnect() {
           <div className="text-muted-foreground text-sm">Last opened file</div>
         </div>
       </div>
-      <div className="mt-6 flex flex-col gap-2.5">
-        <Button size="lg" className="h-14 rounded-full text-base" onClick={() => void reconnect()}>
+      <div className="mt-6 flex flex-col gap-2">
+        <Button className="" onClick={() => void reconnect()}>
           Reopen {fileName} <ArrowRightIcon data-icon="inline-end" />
         </Button>
-        <Button variant="ghost" size="lg" className="rounded-full" onClick={() => void pickFile()}>
+        <Button variant="ghost" onClick={() => void pickFile()}>
           Choose another file
         </Button>
       </div>
@@ -201,16 +199,11 @@ function Setup() {
           </li>
         ))}
       </ul>
-      <div className="mt-6 flex flex-col gap-2.5">
-        <Button
-          size="lg"
-          className="h-14 rounded-full text-base"
-          disabled={running !== null}
-          onClick={() => void run(false)}
-        >
+      <div className="mt-6 flex flex-col gap-2">
+        <Button className="" disabled={running !== null} onClick={() => void run(false)}>
           {running ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />} Add what is missing
         </Button>
-        <Button variant="ghost" size="lg" className="rounded-full" onClick={() => void pickFile()}>
+        <Button variant="ghost" onClick={() => void pickFile()}>
           Choose another file
         </Button>
       </div>
@@ -233,7 +226,7 @@ function Choice(props: {
       onClick={props.onClick}
       disabled={props.disabled}
       className={cn(
-        "group flex flex-col items-start gap-3 rounded-3xl border p-5 text-left transition-all hover:-translate-y-0.5 hover:shadow-lg disabled:pointer-events-none disabled:opacity-60",
+        "group hover:bg-muted/50 flex flex-col items-start gap-3 rounded-xl border p-5 text-left transition-colors disabled:pointer-events-none disabled:opacity-60",
         props.highlight ? "bg-foreground text-background" : "bg-card",
       )}
     >
@@ -255,15 +248,15 @@ function ErrorState() {
   return (
     <>
       <Title subtitle={error}>This file could not be opened</Title>
-      <div className="bg-destructive/10 text-destructive mt-6 flex items-center gap-3 rounded-2xl p-4 text-sm">
+      <div className="bg-destructive/10 text-destructive mt-6 flex items-center gap-3 rounded-lg p-4 text-sm">
         <CircleAlertIcon className="size-5 shrink-0" />
         Make sure it is an .xlsx workbook and that it is not open and locked by another program.
       </div>
-      <div className="mt-6 flex flex-col gap-2.5">
-        <Button size="lg" className="h-14 rounded-full text-base" onClick={() => void reload()}>
+      <div className="mt-6 flex flex-col gap-2">
+        <Button className="" onClick={() => void reload()}>
           <RefreshCwIcon /> Try again
         </Button>
-        <Button variant="ghost" size="lg" className="rounded-full" onClick={() => void pickFile()}>
+        <Button variant="ghost" onClick={() => void pickFile()}>
           Choose another file
         </Button>
       </div>

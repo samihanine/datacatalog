@@ -28,14 +28,17 @@ export function ScopePage() {
   const l3 = l2 && find(t3, search.l3, l2);
   const selected = l3 ?? l2 ?? l1;
 
+  const depth = l2 ? 3 : l1 ? 2 : 1;
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-5 lg:flex-row lg:overflow-hidden lg:p-6">
-      <div className="flex max-h-[70vh] shrink-0 gap-3 overflow-x-auto lg:max-h-none">
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
+      <div className="flex max-h-[60vh] shrink-0 overflow-x-auto border-b lg:max-h-none lg:border-b-0">
         <NavColumn
           title={scope.labels[0]}
           level={1}
           items={catalog.roots[scope.id]}
           selected={l1?.name}
+          detailed={depth === 1}
           emptyLabel={`No ${scope.labels[0].toLowerCase()} yet`}
         />
         <AnimatePresence initial={false} mode="popLayout">
@@ -46,6 +49,7 @@ export function ScopePage() {
               level={2}
               items={l1.children}
               selected={l2?.name}
+              detailed={depth === 2}
               emptyLabel={`No ${scope.labels[1].toLowerCase()} in ${l1.name}`}
             />
           )}
@@ -56,23 +60,20 @@ export function ScopePage() {
               level={3}
               items={l2.children}
               selected={l3?.name}
+              detailed
               emptyLabel={`No ${scope.labels[2].toLowerCase()} in ${l2.name}`}
             />
           )}
         </AnimatePresence>
       </div>
 
-      <main className="min-w-0 flex-1 scrollbar-thin lg:overflow-y-auto lg:pr-1">
+      <main className="min-w-0 flex-1 scrollbar-thin p-5 lg:overflow-y-auto">
         {selected ? (
-          <div className="flex flex-col gap-5 2xl:flex-row 2xl:items-start">
+          <div className="mx-auto flex max-w-6xl flex-col gap-4 2xl:flex-row 2xl:items-start">
             <div className="min-w-0 flex-1">
               <EntityDetail entity={selected} />
             </div>
-            <RelatedPanels
-              catalog={catalog}
-              entity={selected}
-              className="2xl:sticky 2xl:top-0 2xl:w-[340px] 2xl:shrink-0"
-            />
+            <RelatedPanels catalog={catalog} entity={selected} className="2xl:sticky 2xl:top-0 2xl:w-80 2xl:shrink-0" />
           </div>
         ) : (
           <ScopeOverview catalog={catalog} scope={scope} />

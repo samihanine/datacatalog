@@ -14,7 +14,7 @@ export function EntityIcon({ entity, className }: { entity: Entity; className?: 
     <span
       style={entityStyle(entity.color)}
       className={cn(
-        "grid size-8 shrink-0 place-items-center rounded-lg bg-[color-mix(in_oklch,var(--entity)_14%,transparent)] text-[var(--entity)]",
+        "grid size-8 shrink-0 place-items-center rounded-md bg-[color-mix(in_oklch,var(--entity)_12%,transparent)] text-[var(--entity)]",
         className,
       )}
     >
@@ -27,10 +27,7 @@ export function ColorDot({ color, className }: { color?: string; className?: str
   return (
     <span
       style={entityStyle(color)}
-      className={cn(
-        "inline-block size-2.5 shrink-0 rounded-full bg-[var(--entity)] ring-2 ring-[color-mix(in_oklch,var(--entity)_25%,transparent)]",
-        className,
-      )}
+      className={cn("inline-block size-2 shrink-0 rounded-full bg-[var(--entity)]", className)}
     />
   );
 }

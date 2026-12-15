@@ -54,14 +54,14 @@ export function SearchPage() {
   return (
     <div className="flex min-h-0 flex-1 scrollbar-thin flex-col gap-5 overflow-y-auto p-5 lg:p-6">
       <div className="mx-auto flex w-full max-w-4xl flex-col gap-5">
-        <div className="bg-card focus-within:ring-ring/30 flex items-center gap-4 rounded-3xl border px-6 shadow-xs focus-within:ring-3">
-          <SearchIcon className="text-muted-foreground size-6" />
+        <div className="bg-card focus-within:ring-ring/30 flex items-center gap-4 rounded-xl border px-4 focus-within:ring-3">
+          <SearchIcon className="text-muted-foreground size-5" />
           <input
             ref={inputRef}
             value={input}
             onChange={(event) => setInput(event.target.value)}
             placeholder="Search names, synonyms, summaries and descriptions…"
-            className="placeholder:text-muted-foreground h-16 flex-1 bg-transparent text-lg outline-none"
+            className="placeholder:text-muted-foreground h-12 flex-1 bg-transparent outline-none"
           />
           {debounced && (
             <span className="bg-muted text-muted-foreground rounded-full px-3 py-1 text-sm tabular-nums">
@@ -104,7 +104,7 @@ export function SearchPage() {
               Found in {MATCH_LABELS[group.field].toLowerCase()}
               <span className="bg-muted rounded-full px-2 py-0.5 tabular-nums">{group.hits.length}</span>
             </h2>
-            <ul className="bg-card flex flex-col rounded-3xl border p-2 shadow-xs">
+            <ul className="bg-card flex flex-col rounded-xl border p-1">
               {group.hits.slice(0, 100).map((hit) => (
                 <HitRow key={hit.entity.key} hit={hit} />
               ))}
@@ -133,9 +133,9 @@ function HitRow({ hit }: { hit: SearchHit }) {
         params={link.params}
         search={link.search}
         style={entityStyle(entity.color)}
-        className="hover:bg-muted flex items-start gap-4 rounded-2xl px-4 py-3 transition-colors"
+        className="hover:bg-muted flex items-start gap-4 rounded-lg px-3 py-2.5 transition-colors"
       >
-        <EntityIcon entity={entity} className="mt-0.5 size-10" />
+        <EntityIcon entity={entity} className="mt-0.5 size-8" />
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-baseline gap-x-2">
             <span className="font-medium">

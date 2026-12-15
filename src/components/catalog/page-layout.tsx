@@ -4,6 +4,7 @@ import type { Entity } from "@/catalog/model";
 import { linkTo } from "@/catalog/navigation";
 import { cn } from "@/lib/utils";
 import { entityStyle } from "./entity-chip";
+import { Panel } from "./panel";
 
 /** Sketch of a report page: every section that has a position is drawn where it sits on the page. */
 export function PageLayout({ page, highlight }: { page: Entity; highlight?: Entity }) {
@@ -14,12 +15,9 @@ export function PageLayout({ page, highlight }: { page: Entity; highlight?: Enti
   const pct = (value: number, total: number) => `${(value / total) * 100}%`;
 
   return (
-    <section className="bg-card rounded-3xl border p-5 shadow-xs">
-      <h2 className="text-muted-foreground flex items-center gap-2 px-2 pb-3 text-xs font-semibold tracking-[0.12em] uppercase">
-        <LayoutTemplateIcon className="size-4" /> Page layout · {width} × {height}
-      </h2>
+    <Panel title={`Page layout · ${width} × ${height}`} icon={<LayoutTemplateIcon />}>
       <div
-        className="bg-muted/40 relative w-full overflow-hidden rounded-2xl border"
+        className="bg-muted/40 relative w-full max-w-xl overflow-hidden rounded-lg border"
         style={{ aspectRatio: `${width} / ${height}` }}
       >
         {placed.map((section) => {
@@ -42,10 +40,10 @@ export function PageLayout({ page, highlight }: { page: Entity; highlight?: Enti
                 height: pct(position.h, height),
               }}
               className={cn(
-                "absolute box-border flex items-start overflow-hidden border p-1.5 text-xs font-medium transition-all hover:z-10 hover:shadow-lg",
+                "absolute box-border flex items-start overflow-hidden border p-1.5 text-xs transition-colors",
                 active
-                  ? "text-foreground z-10 border-[var(--entity)] bg-[color-mix(in_oklch,var(--entity)_28%,var(--card))] shadow-md"
-                  : "border-border bg-card text-muted-foreground hover:text-foreground hover:border-[var(--entity)]",
+                  ? "text-foreground z-10 border-[var(--entity)] bg-[color-mix(in_oklch,var(--entity)_16%,var(--card))] font-medium"
+                  : "bg-card text-muted-foreground hover:text-foreground hover:border-[var(--entity)]",
               )}
             >
               <span className="truncate">{section.name}</span>
@@ -53,6 +51,6 @@ export function PageLayout({ page, highlight }: { page: Entity; highlight?: Enti
           );
         })}
       </div>
-    </section>
+    </Panel>
   );
 }

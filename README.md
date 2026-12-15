@@ -74,6 +74,11 @@ The **Search** tab looks in every sheet at once and ranks matches by where the w
 **name › synonym › summary › description** (formula and examples count as description). Every word of the query must
 match, ignoring case and accents. `⌘K` / `Ctrl+K` opens a quick search from anywhere.
 
+## 3c. Sandbox
+
+The **Sandbox** tab shows five proposals for the level sidebar (compact columns, tree, rails, drill-down, stack) side by
+side, working on your own data. The app currently uses proposal A. Nothing in the sandbox changes the app.
+
 ## 4. Repo structure
 
 ```

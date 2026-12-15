@@ -23,11 +23,9 @@ export function RootLayout() {
   if (status !== "ready") return <StartScreen />;
 
   return (
-    <div className="flex h-dvh flex-col p-2 sm:p-3 lg:p-4">
-      <div className="bg-background flex min-h-0 flex-1 flex-col overflow-hidden rounded-[28px] border shadow-[0_1px_2px_rgba(0,0,0,0.04),0_12px_40px_-12px_rgba(0,0,0,0.12)]">
-        <AppHeader onSearch={() => setSearchOpen(true)} />
-        <Outlet />
-      </div>
+    <div className="flex h-dvh flex-col">
+      <AppHeader onSearch={() => setSearchOpen(true)} />
+      <Outlet />
       <CommandMenu open={searchOpen} onOpenChange={setSearchOpen} />
     </div>
   );

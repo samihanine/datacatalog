@@ -2,6 +2,7 @@ import { createHashHistory, createRootRoute, createRoute, createRouter, redirect
 import { validateSelection } from "@/catalog/navigation";
 import { isScopeId } from "@/catalog/schema";
 import { RootLayout } from "@/routes/root-layout";
+import { SandboxPage } from "@/routes/sandbox-page";
 import { ScopePage } from "@/routes/scope-page";
 import { SearchPage } from "@/routes/search-page";
 
@@ -34,7 +35,9 @@ export const searchRoute = createRoute({
   component: SearchPage,
 });
 
-const routeTree = rootRoute.addChildren([indexRoute, searchRoute, scopeRoute]);
+const sandboxRoute = createRoute({ getParentRoute: () => rootRoute, path: "sandbox", component: SandboxPage });
+
+const routeTree = rootRoute.addChildren([indexRoute, searchRoute, sandboxRoute, scopeRoute]);
 
 // Hash history keeps every view addressable even when the app is opened as a single HTML file.
 export const router = createRouter({ routeTree, history: createHashHistory(), defaultPreload: false });
