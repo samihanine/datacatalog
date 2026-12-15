@@ -30,7 +30,7 @@ export function ScopePage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
-      <LevelSidebar scope={scope} roots={catalog.roots[scope.id]} chain={chain} />
+      <LevelSidebar key={scope.id} scope={scope} roots={catalog.roots[scope.id]} chain={chain} />
 
       <main className="min-w-0 flex-1 scrollbar-thin p-5 lg:overflow-y-auto">
         {selected ? (

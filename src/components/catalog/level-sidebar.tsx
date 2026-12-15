@@ -1,9 +1,11 @@
 import { Link } from "@tanstack/react-router";
-import { ChevronDownIcon } from "lucide-react";
+import { ChevronDownIcon, SearchIcon, XIcon } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import type { Entity } from "@/catalog/model";
+import { useMemo, useState } from "react";
+import { type Entity, pathOf } from "@/catalog/model";
 import { linkTo } from "@/catalog/navigation";
 import type { ScopeDef } from "@/catalog/schema";
+import { normalize } from "@/catalog/search";
 import { cn } from "@/lib/utils";
 import { entityStyle } from "./entity-chip";
 
@@ -23,15 +25,100 @@ interface LevelSidebarProps {
  * smaller and quieter than the names it holds.
  */
 export function LevelSidebar({ scope, roots, chain }: LevelSidebarProps) {
-  const openLevel = Math.min(chain.length, 2);
-  const root = { params: { scope: scope.id }, search: {} };
+  const [query, setQuery] = useState("");
+  const searching = query.trim().length > 0;
 
   return (
     <nav
       aria-label={`${scope.label} hierarchy`}
       style={{ width: SIDEBAR_WIDTH }}
-      className="flex shrink-0 scrollbar-thin flex-col overflow-y-auto border-b py-2 lg:border-r lg:border-b-0"
+      className="flex shrink-0 flex-col border-b lg:border-r lg:border-b-0"
     >
+      <div className="px-2 pt-2 pb-1">
+        <label className="bg-muted/50 focus-within:bg-muted flex h-8 items-center gap-2 rounded-md px-2 transition-colors">
+          <SearchIcon className="text-muted-foreground size-3.5 shrink-0" />
+          <input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => event.key === "Escape" && setQuery("")}
+            placeholder={`Filter ${scope.label.toLowerCase()}…`}
+            aria-label={`Filter ${scope.label.toLowerCase()} by name`}
+            className="placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent text-sm outline-none"
+          />
+          {searching && (
+            <button
+              type="button"
+              aria-label="Clear filter"
+              onClick={() => setQuery("")}
+              className="text-muted-foreground"
+            >
+              <XIcon className="size-3.5" />
+            </button>
+          )}
+        </label>
+      </div>
+      <div className="min-h-0 flex-1 scrollbar-thin overflow-y-auto pb-2">
+        {searching ? (
+          <FilterResults roots={roots} query={query} onPick={() => setQuery("")} />
+        ) : (
+          <Levels scope={scope} roots={roots} chain={chain} />
+        )}
+      </div>
+    </nav>
+  );
+}
+
+const flatten = (entities: Entity[]): Entity[] => entities.flatMap((entity) => [entity, ...flatten(entity.children)]);
+
+/** Every element of the scope whose name contains the query, with its parents shown in grey. */
+function FilterResults({ roots, query, onPick }: { roots: Entity[]; query: string; onPick: () => void }) {
+  const all = useMemo(() => flatten(roots), [roots]);
+  const tokens = normalize(query).split(/\s+/).filter(Boolean);
+  const matches = all.filter((entity) => {
+    const name = normalize(entity.name);
+    return tokens.every((token) => name.includes(token));
+  });
+
+  if (matches.length === 0) {
+    return <p className="text-muted-foreground px-4 py-3 text-sm">No name matches “{query.trim()}”.</p>;
+  }
+  return (
+    <ul className="px-2">
+      {matches.slice(0, 100).map((entity) => {
+        const link = linkTo(entity);
+        const parents = pathOf(entity)
+          .slice(0, -1)
+          .map((e) => e.name)
+          .join(" / ");
+        return (
+          <li key={entity.key}>
+            <Link
+              to="/$scope"
+              params={link.params}
+              search={link.search}
+              onClick={onPick}
+              style={entityStyle(entity.color)}
+              className="hover:bg-muted/60 flex items-start gap-2 rounded-md px-2 py-1.5 text-sm transition-colors"
+            >
+              <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-[var(--entity)]" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate">{entity.name}</span>
+                {parents && <span className="text-muted-foreground block truncate text-xs">{parents}</span>}
+              </span>
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function Levels({ scope, roots, chain }: LevelSidebarProps) {
+  const openLevel = Math.min(chain.length, 2);
+  const root = { params: { scope: scope.id }, search: {} };
+
+  return (
+    <>
       {scope.labels.map((label, level) => {
         const parent = level === 0 ? undefined : chain[level - 1];
         if (level > 0 && !parent) return null;
@@ -122,6 +209,6 @@ export function LevelSidebar({ scope, roots, chain }: LevelSidebarProps) {
           </div>
         );
       })}
-    </nav>
+    </>
   );
 }

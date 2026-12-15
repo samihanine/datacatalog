@@ -11,9 +11,9 @@ import {
   FactsBlock,
   FormulaBlock,
   LayoutBlock,
-  SynonymsBlock,
 } from "./entity-detail";
 import { LinkedPanel, otherScopes } from "./related-panels";
+import { SynonymCards } from "./synonym-cards";
 
 interface Tab {
   id: string;
@@ -33,6 +33,9 @@ export function EntityTabs({ catalog, entity }: { catalog: Catalog; entity: Enti
       ? entity.children.some((section) => section.position)
       : entity.table === "section" && Boolean(entity.position);
 
+  // Synonyms exist for terms and fields only; those always get the tab so a missing column is easy to spot.
+  const hasSynonyms = entity.table === "term" || entity.table === "field";
+
   const tabs: Tab[] = [
     { id: "overview", label: "Overview" },
     ...(hasLayout ? [{ id: "layout", label: "Layout" }] : []),
@@ -44,6 +47,9 @@ export function EntityTabs({ catalog, entity }: { catalog: Catalog; entity: Enti
             count: entity.children.length,
           },
         ]
+      : []),
+    ...(hasSynonyms
+      ? [{ id: "synonyms", label: "Synonyms", count: entity.enSynonyms.length + entity.frSynonyms.length }]
       : []),
     ...otherScopes(entity).map((s) => ({ id: `linked-${s.id}`, label: s.label, count: related[s.id].length })),
     { id: "details", label: "Details" },
@@ -107,12 +113,8 @@ export function EntityTabs({ catalog, entity }: { catalog: Catalog; entity: Enti
           otherScopes(entity)
             .filter((s) => `linked-${s.id}` === current)
             .map((s) => <LinkedPanel key={s.id} catalog={catalog} entity={entity} scope={s} related={related} />)}
-        {current === "details" && (
-          <>
-            <FactsBlock entity={entity} />
-            <SynonymsBlock entity={entity} />
-          </>
-        )}
+        {current === "details" && <FactsBlock entity={entity} />}
+        {current === "synonyms" && <SynonymCards entity={entity} />}
       </motion.div>
     </article>
   );

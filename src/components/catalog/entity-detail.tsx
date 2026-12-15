@@ -48,27 +48,7 @@ export function Breadcrumb({ entity }: { entity: Entity }) {
   );
 }
 
-export function Synonyms({ entity }: { entity: Entity }) {
-  if (!entity.enSynonyms.length && !entity.frSynonyms.length) return null;
-  return (
-    <div className="flex flex-wrap items-center gap-1">
-      {entity.enSynonyms.map((word) => (
-        <span key={`en-${word}`} className="bg-muted rounded px-1.5 py-0.5 text-xs">
-          <span className="text-muted-foreground mr-1 text-[10px] font-semibold">EN</span>
-          {word}
-        </span>
-      ))}
-      {entity.frSynonyms.map((word) => (
-        <span key={`fr-${word}`} className="bg-muted rounded px-1.5 py-0.5 text-xs">
-          <span className="text-muted-foreground mr-1 text-[10px] font-semibold">FR</span>
-          {word}
-        </span>
-      ))}
-    </div>
-  );
-}
-
-export function EntityHeader({ entity, showSynonyms = true }: { entity: Entity; showSynonyms?: boolean }) {
+export function EntityHeader({ entity }: { entity: Entity }) {
   const scope = scopeOf(entity);
   return (
     <header>
@@ -83,11 +63,6 @@ export function EntityHeader({ entity, showSynonyms = true }: { entity: Entity; 
             </span>
           </div>
           {entity.summary && <p className="text-muted-foreground mt-1">{entity.summary}</p>}
-          {showSynonyms && (
-            <div className="mt-2 empty:hidden">
-              <Synonyms entity={entity} />
-            </div>
-          )}
         </div>
         {entity.url && (
           <a
@@ -245,15 +220,6 @@ export function FactsBlock({ entity, title = "Details" }: { entity: Entity; titl
           </div>
         ))}
       </dl>
-    </Panel>
-  );
-}
-
-export function SynonymsBlock({ entity }: { entity: Entity }) {
-  if (!entity.enSynonyms.length && !entity.frSynonyms.length) return null;
-  return (
-    <Panel title="Also called">
-      <Synonyms entity={entity} />
     </Panel>
   );
 }
