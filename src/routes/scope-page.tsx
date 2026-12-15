@@ -21,7 +21,8 @@ export function ScopePage() {
     const entity = catalog.byKey.get(entityKey(table, name));
     return entity && (!parent || entity.parent === parent) ? entity : undefined;
   };
-  const l1 = find(t1, search.l1);
+  // No explicit selection: open the first level-1 element.
+  const l1 = find(t1, search.l1) ?? (search.l1 ? undefined : catalog.roots[scope.id][0]);
   const l2 = l1 && find(t2, search.l2, l1);
   const l3 = l2 && find(t3, search.l3, l2);
   const selected = l3 ?? l2 ?? l1;
