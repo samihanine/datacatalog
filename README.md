@@ -29,7 +29,7 @@ structure changes can only be downloaded.
 1. On first launch, pick an `.xlsx` file (a new empty workbook is fine). The app remembers it; next time the browser
    only asks you to confirm access.
 2. If the workbook is empty, choose **empty tables** or **sample data**. If some sheets or columns are missing, the app
-   adds them. It never deletes or edits a row.
+   adds them. Setup never deletes or edits a row.
 3. Edit the data in Excel and save: the app picks up the change within two seconds (or click **Reload**).
 
 On every read the app also keeps the workbook tidy, and writes the file only when something changed:
@@ -83,6 +83,24 @@ sections with a `position`), **Synonyms** (terms and fields: an English card and
 plain centered list.
 
 The level sidebar (light grey) starts with a filter box that finds elements of the scope by name (parents shown in grey). Below it is a tree: all level-1 items are always listed, and only the selected one shows its children (and the selected child its own), with a left guide line and a light background on the selected leaf.
+
+## 3d. Editor mode
+
+The **Editor** switch in the header (remembered by the browser) adds buttons to every screen:
+
+- **+ Add …** rows in the sidebar, and **Add** on the children list, open a dialog with only the required fields (the
+  name, the parent already chosen from where you are, and the color for a first-level element). _Add details_ reveals
+  the rest.
+- A pencil in the header of an element edits its name, parent, summary, URL and color. Each card has its own pencil:
+  description (markdown with a toolbar and preview), formula, examples and synonyms (chips), position (four numbers),
+  and the links to terms, fields or sections (a checklist).
+- The trash deletes an element after showing what goes with it (children, links).
+- Every dialog has a button that writes the Excel file straight away. Renaming also renames the references to the
+  element (children, links); a term's `domain_name` follows its category.
+- If the file was changed in Excel in the meantime, nothing is written, the latest version is loaded and you redo the
+  change. For uploads and the demo (no write access) changes stay in memory: use _Download a copy_.
+
+The header tabs also remember where you were in each scope.
 
 ## 4. Repo structure
 

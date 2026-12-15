@@ -5,9 +5,10 @@ import { useMemo, useState } from "react";
 import { TABLE_ICONS } from "@/catalog/icons";
 import { type Entity, pathOf } from "@/catalog/model";
 import { linkTo } from "@/catalog/navigation";
-import type { ScopeDef } from "@/catalog/schema";
+import type { ScopeDef, TableName } from "@/catalog/schema";
 import { normalize } from "@/catalog/search";
 import { cn } from "@/lib/utils";
+import { AddButton } from "./editor/editor-actions";
 import { entityStyle } from "./entity-chip";
 
 export const SIDEBAR_WIDTH = 240;
@@ -117,17 +118,20 @@ function FilterResults({ roots, query, onPick }: { roots: Entity[]; query: strin
  * One tree for the whole scope. Every first-level element is always listed; only the selected one shows its children,
  * and the selected child shows its own.
  */
-function Levels({ roots, chain }: LevelSidebarProps) {
+function Levels({ scope, roots, chain }: LevelSidebarProps) {
   return (
     <ul className="flex flex-col gap-0.5 px-2">
       {roots.map((entity) => (
-        <TreeNode key={entity.key} entity={entity} chain={chain} />
+        <TreeNode key={entity.key} entity={entity} chain={chain} scope={scope} />
       ))}
+      <li>
+        <AddButton table={scope.levels[0]} label={`Add ${scope.singular[0]?.toLowerCase()}`} />
+      </li>
     </ul>
   );
 }
 
-function TreeNode({ entity, chain }: { entity: Entity; chain: Entity[] }) {
+function TreeNode({ entity, chain, scope }: { entity: Entity; chain: Entity[]; scope: ScopeDef }) {
   const link = linkTo(entity);
   const inChain = chain.includes(entity);
   const isLast = chain[chain.length - 1] === entity;
@@ -177,8 +181,15 @@ function TreeNode({ entity, chain }: { entity: Entity; chain: Entity[] }) {
               <li className="text-muted-foreground px-2 py-1.5 text-sm">Nothing here yet</li>
             )}
             {entity.children.map((child) => (
-              <TreeNode key={child.key} entity={child} chain={chain} />
+              <TreeNode key={child.key} entity={child} chain={chain} scope={scope} />
             ))}
+            <li>
+              <AddButton
+                table={(scope.levels as readonly TableName[])[entity.level] as TableName}
+                parent={entity}
+                label={`Add ${(scope.singular as readonly string[])[entity.level]?.toLowerCase()}`}
+              />
+            </li>
           </motion.ul>
         )}
       </AnimatePresence>

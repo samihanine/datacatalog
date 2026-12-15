@@ -1,7 +1,10 @@
 import { Link } from "@tanstack/react-router";
 import { ChevronRightIcon, ExternalLinkIcon, FunctionSquareIcon, LightbulbIcon } from "lucide-react";
+import { useCatalog } from "@/catalog/catalog-context";
 import { type Entity, pathOf, scopeOf } from "@/catalog/model";
 import { linkTo } from "@/catalog/navigation";
+import { TABLE_BY_NAME, type TableName } from "@/catalog/schema";
+import { AddChildButton, DeleteButton, EditButton } from "./editor/editor-actions";
 import { EntityIcon } from "./entity-chip";
 import { Markdown } from "./markdown";
 import { PageLayout } from "./page-layout";
@@ -39,6 +42,12 @@ export function Breadcrumb({ entity }: { entity: Entity }) {
   );
 }
 
+/** Columns the header's pencil edits: the identity of the element, not its long texts. */
+const headerColumns = (entity: Entity) =>
+  TABLE_BY_NAME[entity.table].columns.filter((column) => column !== "description" && !LONG_COLUMNS.has(column));
+
+const LONG_COLUMNS = new Set(["formula", "fr_synonyms", "en_synonyms", "examples", "position"]);
+
 export function EntityHeader({ entity }: { entity: Entity }) {
   const scope = scopeOf(entity);
   return (
@@ -54,6 +63,10 @@ export function EntityHeader({ entity }: { entity: Entity }) {
             </span>
           </div>
           {entity.summary && <p className="text-muted-foreground mt-1">{entity.summary}</p>}
+        </div>
+        <div className="flex shrink-0 items-center gap-0.5">
+          <EditButton entity={entity} label={`Edit ${entity.name}`} columns={headerColumns(entity)} />
+          <DeleteButton entity={entity} />
         </div>
         {entity.url && (
           <a
@@ -71,12 +84,21 @@ export function EntityHeader({ entity }: { entity: Entity }) {
 }
 
 export function FormulaBlock({ entity }: { entity: Entity }) {
-  if (!entity.formula) return null;
+  const { editor } = useCatalog();
+  if (!entity.formula && !(editor && entity.table === "field")) return null;
   return (
-    <Panel title="Formula" icon={<FunctionSquareIcon />}>
-      <pre className="bg-muted/60 rounded-lg p-3 font-mono text-sm leading-relaxed break-words whitespace-pre-wrap">
-        {entity.formula}
-      </pre>
+    <Panel
+      title="Formula"
+      icon={<FunctionSquareIcon />}
+      action={<EditButton entity={entity} columns={["formula"]} label="Edit formula" />}
+    >
+      {entity.formula ? (
+        <pre className="bg-muted/60 rounded-lg p-3 font-mono text-sm leading-relaxed break-words whitespace-pre-wrap">
+          {entity.formula}
+        </pre>
+      ) : (
+        <p className="text-muted-foreground text-sm">No formula yet.</p>
+      )}
     </Panel>
   );
 }
@@ -84,13 +106,21 @@ export function FormulaBlock({ entity }: { entity: Entity }) {
 /** Where a page or a section sits on its report page. */
 export function LayoutBlock({ entity }: { entity: Entity }) {
   if (entity.table === "page") return <PageLayout page={entity} />;
-  if (entity.table === "section" && entity.parent) return <PageLayout page={entity.parent} highlight={entity} />;
+  if (entity.table === "section" && entity.parent) {
+    return (
+      <PageLayout
+        page={entity.parent}
+        highlight={entity}
+        action={<EditButton entity={entity} columns={["position"]} label="Edit position" />}
+      />
+    );
+  }
   return null;
 }
 
 export function DescriptionBlock({ entity }: { entity: Entity }) {
   return (
-    <Panel>
+    <Panel action={<EditButton entity={entity} columns={["description"]} label="Edit description" />}>
       {entity.description ? (
         <Markdown>{entity.description}</Markdown>
       ) : (
@@ -104,9 +134,16 @@ export function DescriptionBlock({ entity }: { entity: Entity }) {
 }
 
 export function ExamplesBlock({ entity }: { entity: Entity }) {
-  if (entity.examples.length === 0) return null;
+  const { editor } = useCatalog();
+  const editable = editor && (entity.table === "term" || entity.table === "field");
+  if (entity.examples.length === 0 && !editable) return null;
   return (
-    <Panel title="Examples" icon={<LightbulbIcon />}>
+    <Panel
+      title="Examples"
+      icon={<LightbulbIcon />}
+      action={<EditButton entity={entity} columns={["examples"]} label="Edit examples" />}
+    >
+      {entity.examples.length === 0 && <p className="text-muted-foreground text-sm">No examples yet.</p>}
       <ul className="flex flex-wrap gap-1.5">
         {entity.examples.map((example) => (
           <li key={example} className="bg-muted/60 rounded-md px-2.5 py-1 font-mono text-sm">
@@ -150,7 +187,16 @@ export function ChildrenBlock({ entity }: { entity: Entity }) {
   const scope = scopeOf(entity);
   const label = (scope.labels as readonly string[])[entity.level] ?? "";
   return (
-    <Panel title={`${label} · ${entity.children.length}`}>
+    <Panel
+      title={`${label} · ${entity.children.length}`}
+      action={
+        <AddChildButton
+          table={(scope.levels as readonly TableName[])[entity.level] as TableName}
+          parent={entity}
+          label={`Add ${(scope.singular as readonly string[])[entity.level]?.toLowerCase()}`}
+        />
+      }
+    >
       {entity.children.length === 0 ? (
         <p className="text-muted-foreground text-sm">Nothing here yet.</p>
       ) : (

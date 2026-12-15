@@ -1,5 +1,6 @@
 import { LanguagesIcon } from "lucide-react";
 import type { Entity } from "@/catalog/model";
+import { EditButton } from "./editor/editor-actions";
 import { Panel } from "./panel";
 
 function SynonymCard({
@@ -7,7 +8,9 @@ function SynonymCard({
   code,
   words,
   column,
+  entity,
 }: {
+  entity: Entity;
   language: string;
   code: string;
   words: string[];
@@ -15,6 +18,7 @@ function SynonymCard({
 }) {
   return (
     <Panel
+      action={<EditButton entity={entity} columns={[column]} label={`Edit ${language} synonyms`} />}
       title={
         <>
           <span className="bg-muted rounded px-1 text-[10px] font-semibold tracking-normal">{code}</span>
@@ -49,8 +53,8 @@ export function SynonymCards({ entity }: { entity: Entity }) {
         Other names people use for this {entity.table}. Search finds the element through them.
       </p>
       <div className="grid gap-4 sm:grid-cols-2">
-        <SynonymCard language="English" code="EN" words={entity.enSynonyms} column="en_synonyms" />
-        <SynonymCard language="Français" code="FR" words={entity.frSynonyms} column="fr_synonyms" />
+        <SynonymCard entity={entity} language="English" code="EN" words={entity.enSynonyms} column="en_synonyms" />
+        <SynonymCard entity={entity} language="Français" code="FR" words={entity.frSynonyms} column="fr_synonyms" />
       </div>
     </div>
   );

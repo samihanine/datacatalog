@@ -1,0 +1,357 @@
+import { useNavigate } from "@tanstack/react-router";
+import { ChevronRightIcon, Loader2Icon } from "lucide-react";
+import { useMemo, useState } from "react";
+import { useCatalog } from "@/catalog/catalog-context";
+import { addEntity, updateEntity, withDerived } from "@/catalog/edit";
+import type { Row } from "@/catalog/excel";
+import {
+  COLOR_PALETTE,
+  editableColumns,
+  FIELD_LABELS,
+  type FieldKind,
+  fieldKind,
+  isHexColor,
+  requiredColumns,
+} from "@/catalog/fields";
+import { type Entity, entityKey, parsePosition, splitExamples, splitList } from "@/catalog/model";
+import { nameColumn, SCOPE_BY_ID, TABLE_BY_NAME, type TableName } from "@/catalog/schema";
+import { Button } from "@/components/ui/button";
+import { Modal } from "@/components/ui/modal";
+import {
+  ChipsInput,
+  ColorInput,
+  Field,
+  inputClass,
+  MarkdownInput,
+  PositionInput,
+  SummaryInput,
+  TextInput,
+} from "./inputs";
+
+interface Props {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  table: TableName;
+  /** Present when editing. */
+  entity?: Entity;
+  /** The parent preselected when adding. */
+  parent?: Entity;
+  /** Only these columns are shown when editing, so a card edits just what it displays. */
+  columns?: string[];
+  title?: string;
+}
+
+export function EntityFormDialog({ open, onOpenChange, table, entity, parent, columns, title }: Props) {
+  const scope = SCOPE_BY_ID[TABLE_BY_NAME[table].scope ?? "glossary"];
+  const label = scope.singular[(TABLE_BY_NAME[table].level ?? 1) - 1] ?? "";
+  const heading = title ?? (entity ? `Edit ${label.toLowerCase()}` : `New ${label.toLowerCase()}`);
+  return (
+    <Modal open={open} onOpenChange={onOpenChange} title={heading} description={entity ? entity.name : undefined}>
+      <EntityForm table={table} entity={entity} parent={parent} columns={columns} onClose={() => onOpenChange(false)} />
+    </Modal>
+  );
+}
+
+function EntityForm({
+  table,
+  entity,
+  parent,
+  columns,
+  onClose,
+}: Pick<Props, "table" | "entity" | "parent" | "columns"> & { onClose: () => void }) {
+  const { catalog, mutate } = useCatalog();
+  const navigate = useNavigate();
+  const def = TABLE_BY_NAME[table];
+  const scope = SCOPE_BY_ID[def.scope ?? "glossary"];
+  const adding = !entity;
+
+  const shown = columns ?? (adding ? requiredColumns(table) : editableColumns(table));
+  const extra = adding ? editableColumns(table).filter((column) => !shown.includes(column)) : [];
+  const [showExtra, setShowExtra] = useState(false);
+
+  const [values, setValues] = useState<Row>(() => {
+    const initial: Row = {};
+    for (const column of editableColumns(table)) initial[column] = entity?.row[column] ?? "";
+    if (adding) {
+      if (def.parentColumn && parent) initial[def.parentColumn] = parent.name;
+      if (def.level === 1)
+        initial.hexa_color_code = COLOR_PALETTE[(catalog?.roots[scope.id].length ?? 0) % COLOR_PALETTE.length] ?? "";
+    }
+    return initial;
+  });
+  const [submitted, setSubmitted] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const set = (column: string) => (value: string) => setValues((v) => ({ ...v, [column]: value }));
+
+  const parents = useMemo(() => {
+    if (!catalog || !def.level || def.level < 2) return [];
+    const parentTable = scope.levels[def.level - 2] as TableName;
+    return [...catalog.byKey.values()].filter((e) => e.table === parentTable);
+  }, [catalog, def.level, scope.levels]);
+
+  const errors = useMemo(() => {
+    const found: Record<string, string> = {};
+    if (!catalog) return found;
+    for (const column of editableColumns(table)) {
+      const value = (values[column] ?? "").trim();
+      switch (fieldKind(table, column)) {
+        case "name": {
+          const taken = catalog.byKey.get(entityKey(table, value));
+          if (!value) found[column] = "A name is required.";
+          else if (taken && taken !== entity) found[column] = `A ${table} called “${value}” already exists.`;
+          break;
+        }
+        case "parent":
+          if (!value) found[column] = "Pick a parent.";
+          break;
+        case "color":
+          if (value && !isHexColor(value)) found[column] = "Use a hex color such as #2563EB.";
+          break;
+        case "url":
+          if (value && !/^https?:\/\/\S+$/i.test(value)) found[column] = "Start with http:// or https://.";
+          break;
+        case "position":
+          if (value && !parsePosition(value)) found[column] = "Fill x, y, w and h with numbers.";
+          break;
+      }
+    }
+    return found;
+  }, [catalog, table, values, entity]);
+
+  const visible = (column: string) => shown.includes(column) || (showExtra && extra.includes(column));
+  const blocking = Object.entries(errors).filter(([column]) => visible(column));
+
+  const save = async () => {
+    setSubmitted(true);
+    if (blocking.length || !catalog) return;
+    // Only the columns on screen are written when editing; adding writes every filled column.
+    const written = adding ? editableColumns(table) : shown;
+    let row: Row = {};
+    for (const column of written) {
+      const value = (values[column] ?? "").trim();
+      row[column] = fieldKind(table, column) === "color" && value && !value.startsWith("#") ? `#${value}` : value;
+    }
+    row = withDerived(table, row, (t, name) => catalog.byKey.get(entityKey(t, name)));
+    const name = row[nameColumn(table)] ?? entity?.name ?? "";
+    setSaving(true);
+    const ok = await mutate(
+      (wb) => (entity ? updateEntity(wb, entity, row) : addEntity(wb, table, row)),
+      entity ? `Saved “${name}”` : `Added “${name}”`,
+    );
+    setSaving(false);
+    if (!ok) return;
+    onClose();
+    const merged: Row = { ...entity?.row, ...row };
+    const parentName = def.parentColumn ? (merged[def.parentColumn] ?? "") : "";
+    if (adding || name !== entity?.name || (def.parentColumn && parentName !== entity?.parent?.name)) {
+      // The address names the element, so open it again under its new name or parent.
+      const [l1, l2, l3] = [
+        ...(parent && adding ? pathNames(parent) : parentPath(catalog.byKey, def.parentColumn, row)),
+        name,
+      ];
+      void navigate({ to: "/$scope", params: { scope: scope.id }, search: { l1, l2, l3 } });
+    }
+  };
+
+  const render = (column: string) => {
+    const kind = fieldKind(table, column) as FieldKind;
+    const value = values[column] ?? "";
+    const error = submitted || kind === "name" ? errors[column] : undefined;
+    const labelText =
+      FIELD_LABELS[column] ?? (kind === "name" ? `${scope.singular[(def.level ?? 1) - 1]} name` : parentLabel(column));
+    switch (kind) {
+      case "name":
+        return (
+          <Field key={column} label={labelText} error={value.trim() ? error : submitted ? error : undefined}>
+            <TextInput
+              value={value}
+              onChange={(event) => set(column)(event.target.value)}
+              aria-invalid={Boolean(error)}
+              placeholder={column}
+            />
+          </Field>
+        );
+      case "parent":
+        return (
+          <Field key={column} label={labelText} error={error}>
+            <ParentSelect parents={parents} value={value} onChange={set(column)} grouped={(def.level ?? 1) === 3} />
+          </Field>
+        );
+      case "summary":
+        return (
+          <Field key={column} label={labelText}>
+            <SummaryInput value={value} onChange={set(column)} />
+          </Field>
+        );
+      case "markdown":
+        return (
+          <Field key={column} label={labelText}>
+            <MarkdownInput value={value} onChange={set(column)} />
+          </Field>
+        );
+      case "color":
+        return (
+          <Field key={column} label={labelText} error={error} hint="Children inherit it in the app.">
+            <ColorInput value={value} onChange={set(column)} />
+          </Field>
+        );
+      case "url":
+        return (
+          <Field key={column} label={labelText} error={error}>
+            <TextInput
+              type="url"
+              value={value}
+              onChange={(event) => set(column)(event.target.value)}
+              placeholder="https://…"
+              aria-invalid={Boolean(error)}
+            />
+          </Field>
+        );
+      case "position":
+        return (
+          <Field
+            key={column}
+            label={labelText}
+            error={error}
+            hint="Pixels on the report page, for example 0, 200, 1000, 400."
+          >
+            <PositionInput value={value} onChange={set(column)} />
+          </Field>
+        );
+      case "code":
+        return (
+          <Field key={column} label={labelText}>
+            <textarea
+              value={value}
+              rows={3}
+              onChange={(event) => set(column)(event.target.value)}
+              placeholder="SUM(order_total) - SUM(refund_total)"
+              className={`${inputClass} font-mono`}
+            />
+          </Field>
+        );
+      case "list":
+        return (
+          <Field key={column} label={labelText} hint="Press Enter or comma after each word.">
+            <ChipsInput
+              items={splitList(value)}
+              onChange={(items) => set(column)(items.join(", "))}
+              separators={/,/}
+              placeholder="Add a synonym"
+            />
+          </Field>
+        );
+      case "examples":
+        return (
+          <Field key={column} label={labelText} hint="Press Enter after each example.">
+            <ChipsInput
+              items={splitExamples(value)}
+              onChange={(items) => set(column)(items.join("; "))}
+              separators={/[;\n]/}
+              placeholder="Add an example"
+            />
+          </Field>
+        );
+    }
+  };
+
+  return (
+    <form
+      className="flex min-h-0 flex-1 flex-col"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void save();
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+          event.preventDefault();
+          void save();
+        }
+      }}
+    >
+      <div className="flex min-h-0 flex-1 scrollbar-thin flex-col gap-4 overflow-y-auto px-5 py-4">
+        {shown.map(render)}
+        {extra.length > 0 && (
+          <>
+            <button
+              type="button"
+              onClick={() => setShowExtra((on) => !on)}
+              className="text-muted-foreground hover:text-foreground flex items-center gap-1 self-start text-sm"
+            >
+              <ChevronRightIcon className={`size-4 transition-transform ${showExtra ? "rotate-90" : ""}`} />
+              {showExtra ? "Hide details" : "Add details (summary, description…)"}
+            </button>
+            {showExtra && extra.map(render)}
+          </>
+        )}
+      </div>
+      <div className="flex items-center justify-end gap-2 border-t px-5 py-3">
+        {submitted && blocking.length > 0 && (
+          <span className="text-destructive mr-auto text-xs">Fix the highlighted fields.</span>
+        )}
+        <Button type="button" variant="ghost" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={saving}>
+          {saving && <Loader2Icon className="animate-spin" />}
+          {adding ? "Add and save to Excel" : "Save to Excel"}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+const parentLabel = (column: string) => {
+  const word = column.replace(/_name$/, "");
+  return `${word.charAt(0).toUpperCase()}${word.slice(1)}`;
+};
+
+const pathNames = (entity: Entity): string[] => [...(entity.parent ? pathNames(entity.parent) : []), entity.name];
+
+/** Names of the ancestors of a new element, from the parent chosen in the form. */
+function parentPath(byKey: Map<string, Entity>, parentColumn: string | undefined, row: Row): string[] {
+  if (!parentColumn) return [];
+  const parentTable = parentColumn.replace(/_name$/, "") as TableName;
+  const found = byKey.get(entityKey(parentTable, row[parentColumn] ?? ""));
+  return found ? pathNames(found) : [];
+}
+
+function ParentSelect({
+  parents,
+  value,
+  onChange,
+  grouped,
+}: {
+  parents: Entity[];
+  value: string;
+  onChange: (value: string) => void;
+  grouped: boolean;
+}) {
+  const groups = new Map<string, Entity[]>();
+  for (const parent of parents) {
+    const group = grouped ? (parent.parent?.name ?? "") : "";
+    groups.set(group, [...(groups.get(group) ?? []), parent]);
+  }
+  return (
+    <select value={value} onChange={(event) => onChange(event.target.value)} className={inputClass}>
+      <option value="">Select…</option>
+      {[...groups].map(([group, items]) =>
+        group ? (
+          <optgroup key={group} label={group}>
+            {items.map((item) => (
+              <option key={item.key} value={item.name}>
+                {item.name}
+              </option>
+            ))}
+          </optgroup>
+        ) : (
+          items.map((item) => (
+            <option key={item.key} value={item.name}>
+              {item.name}
+            </option>
+          ))
+        ),
+      )}
+    </select>
+  );
+}

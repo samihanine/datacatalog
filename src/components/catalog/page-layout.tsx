@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { LayoutTemplateIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import type { Entity } from "@/catalog/model";
 import { linkTo } from "@/catalog/navigation";
 import { cn } from "@/lib/utils";
@@ -7,7 +8,7 @@ import { entityStyle } from "./entity-chip";
 import { Panel } from "./panel";
 
 /** Sketch of a report page: every section that has a position is drawn where it sits on the page. */
-export function PageLayout({ page, highlight }: { page: Entity; highlight?: Entity }) {
+export function PageLayout({ page, highlight, action }: { page: Entity; highlight?: Entity; action?: ReactNode }) {
   const placed = page.children.filter((section) => section.position);
   if (placed.length === 0) return null;
   const width = Math.max(...placed.map((s) => (s.position?.x ?? 0) + (s.position?.w ?? 0)));
@@ -15,7 +16,7 @@ export function PageLayout({ page, highlight }: { page: Entity; highlight?: Enti
   const pct = (value: number, total: number) => `${(value / total) * 100}%`;
 
   return (
-    <Panel title={`Page layout · ${width} × ${height}`} icon={<LayoutTemplateIcon />}>
+    <Panel title={`Page layout · ${width} × ${height}`} icon={<LayoutTemplateIcon />} action={action}>
       <div
         className="bg-muted/40 relative w-full max-w-xl overflow-hidden rounded-lg border"
         style={{ aspectRatio: `${width} / ${height}` }}

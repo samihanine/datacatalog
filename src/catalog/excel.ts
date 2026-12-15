@@ -53,11 +53,13 @@ export function cellText(value: ExcelJS.CellValue): string {
 interface SheetContent {
   headers: string[];
   rows: Row[];
+  /** Sheet row number (1-based) of each entry of `rows`. */
+  numbers: number[];
   /** Last row (1-based) holding a value, 1 when only the header is filled. */
   lastRow: number;
 }
 
-function readSheet(ws: ExcelJS.Worksheet): SheetContent {
+export function readSheet(ws: ExcelJS.Worksheet): SheetContent {
   const headerRow = ws.getRow(1);
   const headers: string[] = [];
   for (let col = 1; col <= Math.max(headerRow.cellCount, ws.columnCount); col++) {
@@ -66,6 +68,7 @@ function readSheet(ws: ExcelJS.Worksheet): SheetContent {
   while (headers.length && !headers[headers.length - 1]) headers.pop();
 
   const rows: Row[] = [];
+  const numbers: number[] = [];
   let lastRow = 1;
   for (let r = 2; r <= ws.rowCount; r++) {
     const row = ws.getRow(r);
@@ -79,13 +82,14 @@ function readSheet(ws: ExcelJS.Worksheet): SheetContent {
     });
     if (filled) {
       rows.push(record);
+      numbers.push(r);
       lastRow = r;
     }
   }
-  return { headers, rows, lastRow };
+  return { headers, rows, numbers, lastRow };
 }
 
-const findSheet = (wb: ExcelJS.Workbook, name: string) =>
+export const findSheet = (wb: ExcelJS.Workbook, name: string) =>
   wb.worksheets.find((ws) => ws.name.toLowerCase() === name.toLowerCase());
 
 export function readCatalogData(wb: ExcelJS.Workbook): CatalogData {
@@ -141,7 +145,13 @@ const COLUMN_WIDTHS: Record<string, number> = { summary: 48, description: 72, [C
  * Existing cells keep their exact value and position: the table is written over the same values.
  * `sampleRows` is only used for a brand-new sheet.
  */
-function writeTable(ws: ExcelJS.Worksheet, def: TableDef, headers: string[], lastRow: number, sampleRows?: Row[]) {
+export function writeTable(
+  ws: ExcelJS.Worksheet,
+  def: TableDef,
+  headers: string[],
+  lastRow: number,
+  sampleRows?: Row[],
+) {
   for (const table of ws.getTables() as unknown as { table?: { name?: string } }[]) {
     const name = table.table?.name;
     if (name) ws.removeTable(name);
@@ -171,7 +181,7 @@ function writeTable(ws: ExcelJS.Worksheet, def: TableDef, headers: string[], las
 }
 
 /** Header names by position; a blank header inside the table gets a placeholder name, as Excel does. */
-const tableHeaders = (headers: string[]) => {
+export const tableHeaders = (headers: string[]) => {
   const used = new Set<string>();
   return headers.map((header, i) => {
     let name = header || `Column${i + 1}`;

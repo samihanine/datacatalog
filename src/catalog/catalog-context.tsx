@@ -50,10 +50,19 @@ interface CatalogApi extends CatalogState {
   reload: () => Promise<void>;
   close: () => Promise<void>;
   download: () => Promise<void>;
+  /** Editor mode: every element gets edit, add and delete buttons. */
+  editor: boolean;
+  setEditor: (on: boolean) => void;
+  /**
+   * Applies row edits to the workbook and saves it. Resolves true once saved (or kept in memory for uploads and the
+   * demo), false when nothing was changed, for example because the file changed on disk in the meantime.
+   */
+  mutate: (edit: (wb: ExcelJS.Workbook) => void, message: string) => Promise<boolean>;
 }
 
 const CatalogContext = createContext<CatalogApi | null>(null);
 
+const EDITOR_KEY = "datacatalog:editor";
 const POLL_MS = 2000;
 const DEMO_NAME = "datacatalog-sample.xlsx";
 
@@ -64,6 +73,11 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   const lastModified = useRef(0);
   const busy = useRef(false);
   const warnedWrite = useRef(0);
+  const [editor, setEditorState] = useState(() => localStorage.getItem(EDITOR_KEY) === "1");
+  const setEditor = useCallback((on: boolean) => {
+    setEditorState(on);
+    localStorage.setItem(EDITOR_KEY, on ? "1" : "0");
+  }, []);
 
   const patch = useCallback((next: Partial<CatalogState>) => setState((s) => ({ ...s, ...next })), []);
 
@@ -184,9 +198,64 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     };
   }, [state.status, state.canWrite, load]);
 
+  const mutate = useCallback(
+    async (edit: (wb: ExcelJS.Workbook) => void, message: string) => {
+      const wb = workbook.current;
+      const src = source.current;
+      if (!wb || busy.current) return false;
+      busy.current = true;
+      try {
+        if (src?.kind === "file") {
+          const onDisk = await src.handle.getFile();
+          if (onDisk.lastModified !== lastModified.current) {
+            toast.warning("The file changed in Excel, so nothing was saved", {
+              description: "The latest version was loaded. Make your change again.",
+            });
+            busy.current = false;
+            await load(src, { silent: true });
+            return false;
+          }
+        }
+        try {
+          edit(wb);
+          formatWorkbook(wb);
+        } catch (error) {
+          toast.error("Could not apply the change", {
+            description: error instanceof Error ? error.message : undefined,
+          });
+          if (src?.kind === "file") {
+            busy.current = false;
+            await load(src, { silent: true });
+          }
+          return false;
+        }
+        const result = await persist(wb);
+        if (result === "failed" || result === "stale") {
+          if (result === "stale") toast.warning("The file changed in Excel, so nothing was saved");
+          if (src?.kind === "file") {
+            busy.current = false;
+            await load(src, { silent: true });
+          }
+          return false;
+        }
+        show(wb, { pendingDownload: result !== "saved" });
+        toast.success(message, {
+          description: result === "readonly" ? "Kept in memory: download a copy to keep it." : "Excel file updated.",
+        });
+        return true;
+      } finally {
+        busy.current = false;
+      }
+    },
+    [load, persist, show],
+  );
+
   const api = useMemo<CatalogApi>(
     () => ({
       ...state,
+      editor,
+      setEditor,
+      mutate,
       pickFile: async () => {
         if (!canWriteFiles) {
           // Firefox and Safari: read the file once, changes can only be downloaded.
@@ -252,7 +321,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
         patch({ pendingDownload: false });
       },
     }),
-    [state, load, persist, show, patch],
+    [state, editor, setEditor, mutate, load, persist, show, patch],
   );
 
   return <CatalogContext.Provider value={api}>{children}</CatalogContext.Provider>;

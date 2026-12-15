@@ -4,7 +4,9 @@ import { SCOPE_ICONS } from "@/catalog/icons";
 import { type Catalog, type Entity, groupByRoot, relatedLeaves } from "@/catalog/model";
 import { linkTo } from "@/catalog/navigation";
 import { SCOPES, type ScopeDef, type ScopeId } from "@/catalog/schema";
+import { LinksButton } from "./editor/editor-actions";
 import { ColorDot, entityStyle } from "./entity-chip";
+import { Panel } from "./panel";
 
 /** Items of one other scope linked to an entity, through its descendants and the sections, grouped by level 1. */
 export function LinkedPanel({
@@ -22,12 +24,16 @@ export function LinkedPanel({
   const items = links[scope.id];
   const Icon = SCOPE_ICONS[scope.id];
   return (
-    <section className="bg-card rounded-xl border p-4">
-      <h2 className="text-muted-foreground mb-3 flex items-center gap-2 text-xs font-medium tracking-wide uppercase">
-        <Icon className="size-3.5" />
-        Linked {scope.label.toLowerCase()}
-        <span className="ml-auto tabular-nums">{items.length}</span>
-      </h2>
+    <Panel
+      icon={<Icon />}
+      title={
+        <>
+          Linked {scope.label.toLowerCase()}
+          <span className="ml-auto tabular-nums">{items.length}</span>
+        </>
+      }
+      action={<LinksButton entity={entity} target={scope} />}
+    >
       {items.length === 0 ? (
         <p className="text-muted-foreground text-sm">
           No link yet. Add rows to{" "}
@@ -68,7 +74,7 @@ export function LinkedPanel({
           ))}
         </div>
       )}
-    </section>
+    </Panel>
   );
 }
 
