@@ -76,7 +76,7 @@ describe("editing rows", () => {
     wb = await reload(wb);
     let next = catalogOf(wb);
     expect(next.issues).toEqual([]);
-    const renamed = next.byKey.get("section:Renamed report\u241F" + section.parent?.name + "\u241F" + section.name);
+    const renamed = next.byKey.get(`section:Renamed report\u241F${section.parent?.name}\u241F${section.name}`);
     expect(next.relations.get(renamed?.key ?? "")?.length).toBe(before);
 
     // Renaming a term keeps its relations.
