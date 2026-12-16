@@ -3,6 +3,7 @@ import {
   COLOR_COLUMN,
   type Level,
   nameColumn,
+  pathColumns,
   SCOPE_BY_ID,
   SCOPES,
   type ScopeId,
@@ -79,7 +80,8 @@ export interface Catalog {
   counts: Record<TableName, number>;
 }
 
-export const entityKey = (table: TableName, name: string) => `${table}:${name}`;
+/** Identity of an element: its table and the names along its path (names repeat under different parents). */
+export const entityKey = (table: TableName, path: string[]) => `${table}:${path.join("\u241F")}`;
 
 const normalizeColor = (value: string | undefined) => {
   const hex = value?.trim().replace(/^#/, "") ?? "";
@@ -95,8 +97,22 @@ const addLink = (map: Map<string, Set<string>>, from: string, to: string) => {
 
 export function buildCatalog(data: CatalogData): Catalog {
   const byKey = new Map<string, Entity>();
+  const byTable = new Map<TableName, Entity[]>();
   const issues: Issue[] = [];
   const roots = { glossary: [], usage: [], dictionary: [] } as Record<ScopeId, Entity[]>;
+
+  /**
+   * The element of `table` a row points to. The row carries the names of the whole path; a blank ancestor
+   * (older files only had the parent's name) is accepted when one element matches.
+   */
+  const resolve = (table: TableName, row: Row): { entity?: Entity; ambiguous: boolean } => {
+    const columns = pathColumns(table);
+    const values = columns.map((column) => row[column] ?? "");
+    const matches = (byTable.get(table) ?? []).filter((candidate) =>
+      pathOf(candidate).every((part, i) => !values[i] || part.name === values[i]),
+    );
+    return { entity: matches.length === 1 ? matches[0] : undefined, ambiguous: matches.length > 1 };
+  };
 
   for (const scope of SCOPES) {
     scope.levels.forEach((table, index) => {
@@ -117,11 +133,30 @@ export function buildCatalog(data: CatalogData): Catalog {
             message: `"${name}" has a position "${row.position}". Expected x,y,w,h, for example 0,200,1000,400.`,
           });
         }
-        const key = entityKey(table, name);
+        let parent: Entity | undefined;
+        if (level > 1) {
+          const parentTable = scope.levels[index - 1] as TableName;
+          const parentName = row[def.parentColumn ?? ""] ?? "";
+          const found = parentName ? resolve(parentTable, row) : { ambiguous: false, entity: undefined };
+          parent = found.entity;
+          if (!parent) {
+            issues.push({
+              table,
+              message: !parentName
+                ? `"${name}" has no ${def.parentColumn}.`
+                : found.ambiguous
+                  ? `"${name}" points to ${parentTable} "${parentName}", which exists several times: fill ${pathColumns(parentTable).slice(0, -1).join(", ")} too.`
+                  : `"${name}" points to ${parentTable} "${parentName}", which does not exist.`,
+            });
+            continue;
+          }
+        }
+        const path = [...(parent ? pathOf(parent).map((e) => e.name) : []), name];
+        const key = entityKey(table, path);
         if (byKey.has(key)) {
           issues.push({
             table,
-            message: `"${name}" appears more than once in "${table}". Only the first row is used.`,
+            message: `"${path.join(" / ")}" appears more than once in "${table}". Only the first row is used.`,
           });
           continue;
         }
@@ -133,50 +168,23 @@ export function buildCatalog(data: CatalogData): Catalog {
           name,
           summary: row.summary ?? "",
           description: row.description ?? "",
-          color: level === 1 ? normalizeColor(row[COLOR_COLUMN]) : undefined,
+          color: level === 1 ? normalizeColor(row[COLOR_COLUMN]) : parent?.color,
           url: row.url || undefined,
           position: parsePosition(row.position),
           frSynonyms: splitList(row.fr_synonyms),
           enSynonyms: splitList(row.en_synonyms),
           formula: row.formula ?? "",
           examples: splitExamples(row.examples),
+          parent,
           children: [],
           row,
         };
-        if (level === 1) {
-          roots[scope.id].push(entity);
-        } else {
-          const parentTable = scope.levels[index - 1] as TableName;
-          const parentName = row[def.parentColumn ?? ""] ?? "";
-          const parent = byKey.get(entityKey(parentTable, parentName));
-          if (!parent) {
-            issues.push({
-              table,
-              message: parentName
-                ? `"${name}" points to ${parentTable} "${parentName}", which does not exist.`
-                : `"${name}" has no ${def.parentColumn}.`,
-            });
-          } else {
-            entity.parent = parent;
-            entity.color = parent.color;
-            parent.children.push(entity);
-          }
-        }
+        if (parent) parent.children.push(entity);
+        else roots[scope.id].push(entity);
         byKey.set(key, entity);
+        byTable.set(table, [...(byTable.get(table) ?? []), entity]);
       }
     });
-  }
-
-  // A term's domain_name must match the domain of its category.
-  for (const row of data.term) {
-    const term = byKey.get(entityKey("term", row.term_name ?? ""));
-    const domain = term?.parent?.parent;
-    if (term && domain && row.domain_name && row.domain_name !== domain.name) {
-      issues.push({
-        table: "term",
-        message: `"${term.name}" says domain "${row.domain_name}" but its category belongs to "${domain.name}".`,
-      });
-    }
   }
 
   const sectionTerms = new Map<string, Set<string>>();
@@ -191,17 +199,17 @@ export function buildCatalog(data: CatalogData): Catalog {
     backward: Map<string, Set<string>>,
   ) => {
     for (const row of data[table]) {
-      const section = entityKey("section", row.section_name ?? "");
-      const target = entityKey(other, row[nameColumn(other)] ?? "");
-      if (!byKey.has(section) || !byKey.has(target)) {
+      const section = resolve("section", row).entity;
+      const target = resolve(other, row).entity;
+      if (!section || !target) {
         issues.push({
           table,
-          message: `Link "${row.section_name}" → "${row[nameColumn(other)]}" points to something that does not exist.`,
+          message: `Link "${row.section_name}" → "${row[nameColumn(other)]}" points to something that does not exist, or that exists several times without its full path.`,
         });
         continue;
       }
-      addLink(forward, section, target);
-      addLink(backward, target, section);
+      addLink(forward, section.key, target.key);
+      addLink(backward, target.key, section.key);
     }
   };
   link("section_term", "term", sectionTerms, termSections);

@@ -80,7 +80,7 @@ export const TABLES: TableDef[] = [
     scope: "usage",
     level: 3,
     parentColumn: "page_name",
-    columns: ["page_name", "section_name", "summary", "description", "position"],
+    columns: ["report_name", "page_name", "section_name", "summary", "description", "position"],
   },
   {
     name: "dataset",
@@ -101,6 +101,7 @@ export const TABLES: TableDef[] = [
     level: 3,
     parentColumn: "table_name",
     columns: [
+      "dataset_name",
       "table_name",
       "field_name",
       "summary",
@@ -111,9 +112,27 @@ export const TABLES: TableDef[] = [
       "examples",
     ],
   },
-  { name: "section_field", columns: ["section_name", "field_name"] },
-  { name: "section_term", columns: ["section_name", "term_name"] },
+  {
+    name: "section_field",
+    columns: ["report_name", "page_name", "section_name", "dataset_name", "table_name", "field_name"],
+  },
+  {
+    name: "section_term",
+    columns: ["report_name", "page_name", "section_name", "domain_name", "category_name", "term_name"],
+  },
 ];
+
+/**
+ * Names are unique among siblings only, so an element is identified by its path. Every table holds the whole path of
+ * the element it describes: a field has dataset_name, table_name and field_name. Relation tables hold the path of both
+ * sides. This returns those columns, from level 1 down to the element itself.
+ */
+export function pathColumns(table: TableName): string[] {
+  const def = TABLES.find((t) => t.name === table);
+  const scope = SCOPES.find((sc) => sc.levels.includes(table));
+  if (!def?.level || !scope) return [];
+  return scope.levels.slice(0, def.level).map(nameColumn);
+}
 
 export const TABLE_BY_NAME = Object.fromEntries(TABLES.map((t) => [t.name, t])) as Record<TableName, TableDef>;
 

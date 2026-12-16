@@ -541,16 +541,39 @@ const sectionFields = pairs("section_name", "field_name", [
   ["Retention cohort", ["billing.subscription.monthly_price", "crm.account.churned_at"]],
 ]);
 
+/** Sample names are unique, so the full path stored in each row can be looked up from the names. */
+const by = (rows: Row[], column: string) => new Map(rows.map((row) => [row[column] ?? "", row]));
+const pageByName = by(pages, "page_name");
+const tableByName = by(tables, "table_name");
+const sectionByName = by(sections, "section_name");
+const termByName = by(terms, "term_name");
+const fieldByName = by(fields, "field_name");
+
+const withPath = (rows: Row[], extra: (row: Row) => Row) => rows.map((row) => ({ ...extra(row), ...row }));
+
+const sectionPath = (row: Row): Row => ({
+  report_name: pageByName.get(sectionByName.get(row.section_name ?? "")?.page_name ?? "")?.report_name ?? "",
+  page_name: sectionByName.get(row.section_name ?? "")?.page_name ?? "",
+});
+
 export const SAMPLE_DATA: Record<TableName, Row[]> = {
   domain: domains,
   category: categories,
   term: terms,
   report: reports,
   page: pages,
-  section: sections,
+  section: withPath(sections, (row) => ({ report_name: pageByName.get(row.page_name ?? "")?.report_name ?? "" })),
   dataset: datasets,
   table: tables,
-  field: fields,
-  section_field: sectionFields,
-  section_term: sectionTerms,
+  field: withPath(fields, (row) => ({ dataset_name: tableByName.get(row.table_name ?? "")?.dataset_name ?? "" })),
+  section_field: withPath(sectionFields, (row) => ({
+    ...sectionPath(row),
+    dataset_name: tableByName.get(fieldByName.get(row.field_name ?? "")?.table_name ?? "")?.dataset_name ?? "",
+    table_name: fieldByName.get(row.field_name ?? "")?.table_name ?? "",
+  })),
+  section_term: withPath(sectionTerms, (row) => ({
+    ...sectionPath(row),
+    domain_name: termByName.get(row.term_name ?? "")?.domain_name ?? "",
+    category_name: termByName.get(row.term_name ?? "")?.category_name ?? "",
+  })),
 };

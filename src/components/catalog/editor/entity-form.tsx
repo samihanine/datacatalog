@@ -2,7 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { ChevronRightIcon, Loader2Icon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useCatalog } from "@/catalog/catalog-context";
-import { addEntity, updateEntity, withDerived } from "@/catalog/edit";
+import { addEntity, derivedColumns, updateEntity } from "@/catalog/edit";
 import type { Row } from "@/catalog/excel";
 import {
   COLOR_PALETTE,
@@ -13,7 +13,7 @@ import {
   isHexColor,
   requiredColumns,
 } from "@/catalog/fields";
-import { type Entity, entityKey, parsePosition, splitExamples, splitList } from "@/catalog/model";
+import { type Entity, parsePosition, splitExamples, splitList } from "@/catalog/model";
 import { nameColumn, SCOPE_BY_ID, TABLE_BY_NAME, type TableName } from "@/catalog/schema";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
@@ -72,8 +72,9 @@ function EntityForm({
   const [values, setValues] = useState<Row>(() => {
     const initial: Row = {};
     for (const column of editableColumns(table)) initial[column] = entity?.row[column] ?? "";
+    // The parent is kept as the key of an element, since several parents can share a name.
+    if (def.parentColumn) initial[def.parentColumn] = (adding ? parent : entity?.parent)?.key ?? "";
     if (adding) {
-      if (def.parentColumn && parent) initial[def.parentColumn] = parent.name;
       if (def.level === 1)
         initial.hexa_color_code = COLOR_PALETTE[(catalog?.roots[scope.id].length ?? 0) % COLOR_PALETTE.length] ?? "";
     }
@@ -96,9 +97,14 @@ function EntityForm({
       const value = (values[column] ?? "").trim();
       switch (fieldKind(table, column)) {
         case "name": {
-          const taken = catalog.byKey.get(entityKey(table, value));
+          // Names only have to be unique under the same parent.
+          const chosen = def.parentColumn ? catalog.byKey.get(values[def.parentColumn] ?? "") : undefined;
+          const siblings = def.level === 1 ? catalog.roots[scope.id] : (chosen?.children ?? []);
+          const taken = siblings.find((e) => e.name === value && e !== entity);
           if (!value) found[column] = "A name is required.";
-          else if (taken && taken !== entity) found[column] = `A ${table} called “${value}” already exists.`;
+          else if (taken)
+            found[column] =
+              `${chosen ? `“${chosen.name}”` : `This ${table}`} already has a ${table} called “${value}”.`;
           break;
         }
         case "parent":
@@ -116,7 +122,7 @@ function EntityForm({
       }
     }
     return found;
-  }, [catalog, table, values, entity]);
+  }, [catalog, table, values, entity, def, scope.id]);
 
   const visible = (column: string) => shown.includes(column) || (showExtra && extra.includes(column));
   const blocking = Object.entries(errors).filter(([column]) => visible(column));
@@ -131,24 +137,25 @@ function EntityForm({
       const value = (values[column] ?? "").trim();
       row[column] = fieldKind(table, column) === "color" && value && !value.startsWith("#") ? `#${value}` : value;
     }
-    row = withDerived(table, row, (t, name) => catalog.byKey.get(entityKey(t, name)));
+    // The parent column holds its name, and the grandparent's column follows (a term stores its domain too).
+    const newParent =
+      def.parentColumn && written.includes(def.parentColumn)
+        ? catalog.byKey.get(values[def.parentColumn] ?? "")
+        : undefined;
+    if (newParent) row = { ...row, ...derivedColumns(newParent) };
     const name = row[nameColumn(table)] ?? entity?.name ?? "";
     setSaving(true);
     const ok = await mutate(
-      (wb) => (entity ? updateEntity(wb, entity, row) : addEntity(wb, table, row)),
+      (wb) => (entity ? updateEntity(wb, entity, row, newParent) : addEntity(wb, table, row)),
       entity ? `Saved “${name}”` : `Added “${name}”`,
     );
     setSaving(false);
     if (!ok) return;
     onClose();
-    const merged: Row = { ...entity?.row, ...row };
-    const parentName = def.parentColumn ? (merged[def.parentColumn] ?? "") : "";
-    if (adding || name !== entity?.name || (def.parentColumn && parentName !== entity?.parent?.name)) {
+    const finalParent = newParent ?? entity?.parent;
+    if (adding || name !== entity?.name || finalParent !== entity?.parent) {
       // The address names the element, so open it again under its new name or parent.
-      const [l1, l2, l3] = [
-        ...(parent && adding ? pathNames(parent) : parentPath(catalog.byKey, def.parentColumn, row)),
-        name,
-      ];
+      const [l1, l2, l3] = [...(finalParent ? pathNames(finalParent) : []), name];
       void navigate({ to: "/$scope", params: { scope: scope.id }, search: { l1, l2, l3 } });
     }
   };
@@ -308,14 +315,6 @@ const parentLabel = (column: string) => {
 
 const pathNames = (entity: Entity): string[] => [...(entity.parent ? pathNames(entity.parent) : []), entity.name];
 
-/** Names of the ancestors of a new element, from the parent chosen in the form. */
-function parentPath(byKey: Map<string, Entity>, parentColumn: string | undefined, row: Row): string[] {
-  if (!parentColumn) return [];
-  const parentTable = parentColumn.replace(/_name$/, "") as TableName;
-  const found = byKey.get(entityKey(parentTable, row[parentColumn] ?? ""));
-  return found ? pathNames(found) : [];
-}
-
 function ParentSelect({
   parents,
   value,
@@ -339,14 +338,14 @@ function ParentSelect({
         group ? (
           <optgroup key={group} label={group}>
             {items.map((item) => (
-              <option key={item.key} value={item.name}>
+              <option key={item.key} value={item.key}>
                 {item.name}
               </option>
             ))}
           </optgroup>
         ) : (
           items.map((item) => (
-            <option key={item.key} value={item.name}>
+            <option key={item.key} value={item.key}>
               {item.name}
             </option>
           ))

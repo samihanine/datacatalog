@@ -1,7 +1,7 @@
 import type ExcelJS from "exceljs";
 import { findSheet, type Row, readSheet, tableHeaders, writeTable } from "./excel";
-import type { Entity } from "./model";
-import { nameColumn, TABLE_BY_NAME, type TableName } from "./schema";
+import { type Entity, pathOf } from "./model";
+import { pathColumns, SCOPE_BY_ID, TABLE_BY_NAME, type TableName } from "./schema";
 
 /**
  * Row-level edits of the workbook, used by the editor. Structure and formatting are left to `formatWorkbook`,
@@ -56,53 +56,70 @@ function editTable(wb: ExcelJS.Workbook, table: TableName, edits: RowEdits): num
   return touched;
 }
 
-const keyOf = (table: TableName, row: Row) => row[nameColumn(table)] ?? "";
+const namesOf = (entity: Entity) => pathOf(entity).map((e) => e.name);
 
-/** Appends a row. Columns missing from `values` stay empty. */
-export function addEntity(wb: ExcelJS.Workbook, table: TableName, values: Row) {
-  editTable(wb, table, { append: [values] });
-}
+/** The columns that hold a path: [dataset_name, table_name, field_name] → the three names. */
+const pathValues = (table: TableName, path: string[]): Row =>
+  Object.fromEntries(pathColumns(table).map((column, i) => [column, path[i] ?? ""]));
+
+/** The row describes the element at `path`. Ancestors may be blank in files written before paths were stored. */
+const matchPath = (row: Row, columns: string[], path: string[]) =>
+  columns.length > 0 &&
+  columns.every((column, i) =>
+    i < columns.length - 1 ? !row[column] || row[column] === path[i] : row[column] === path[i],
+  );
 
 /** Appends many rows to a table in one pass. */
 export function addEntities(wb: ExcelJS.Workbook, table: TableName, rows: Row[]) {
   if (rows.length) editTable(wb, table, { append: rows });
 }
 
-/**
- * Updates an element. Renaming it also renames every reference to it (children, links),
- * and moving a category or a table under another parent keeps its children's level-1 column in step.
- */
-export function updateEntity(wb: ExcelJS.Workbook, entity: Entity, values: Row) {
-  const column = nameColumn(entity.table);
-  const oldName = entity.name;
-  const newName = values[column] ?? oldName;
+/** Appends a row. Columns missing from `values` stay empty. */
+export function addEntity(wb: ExcelJS.Workbook, table: TableName, values: Row) {
+  editTable(wb, table, { append: [values] });
+}
 
-  let done = false; // duplicated names: only the first row is the one the catalog shows
+/** The path columns of a new element: its parent's whole path. */
+export const derivedColumns = (parent?: Entity): Row => {
+  if (!parent) return {};
+  return pathValues(parent.table, namesOf(parent));
+};
+
+/**
+ * Updates an element. `values` holds the edited columns; `newParent` is given when it moves.
+ * Renaming or moving it also rewrites the path stored in its descendants and in the links that point to it.
+ */
+export function updateEntity(wb: ExcelJS.Workbook, entity: Entity, values: Row, newParent?: Entity) {
+  const columns = pathColumns(entity.table);
+  const oldPath = namesOf(entity);
+  const ownColumn = columns[columns.length - 1] as string;
+  const newName = values[ownColumn] ?? entity.name;
+  const newPath = [...(newParent ? namesOf(newParent) : oldPath.slice(0, -1)), newName];
+
+  let done = false; // duplicated rows: only the first one is the element the catalog shows
   editTable(wb, entity.table, {
     update: {
       where: (row) => {
-        if (done || keyOf(entity.table, row) !== oldName) return false;
+        if (done || !matchPath(row, columns, oldPath)) return false;
         done = true;
         return true;
       },
-      set: () => values,
+      set: () => ({ ...values, ...pathValues(entity.table, newPath) }),
     },
   });
 
-  if (newName !== oldName) {
-    for (const def of Object.values(TABLE_BY_NAME)) {
-      if (def.name === entity.table || !def.columns.includes(column)) continue;
-      editTable(wb, def.name, {
-        update: { where: (row) => row[column] === oldName, set: () => ({ [column]: newName }) },
-      });
-    }
-  }
-
-  // A term stores its domain next to its category: keep it in step when a category moves.
-  const moved = values.domain_name;
-  if (entity.table === "category" && moved && moved !== entity.parent?.name) {
-    editTable(wb, "term", {
-      update: { where: (row) => row.category_name === newName, set: () => ({ domain_name: moved }) },
+  if (newPath.join("\u241F") === oldPath.join("\u241F")) return;
+  const scope = SCOPE_BY_ID[entity.scope];
+  const lower = scope.levels.filter((_, i) => i + 1 > entity.level);
+  const links = (["section_term", "section_field"] as const).filter((relation) =>
+    columns.every((column) => TABLE_BY_NAME[relation].columns.includes(column)),
+  );
+  for (const table of [...lower, ...links]) {
+    editTable(wb, table, {
+      update: {
+        where: (row) => matchPath(row, columns, oldPath),
+        set: () => pathValues(entity.table, newPath),
+      },
     });
   }
 }
@@ -115,65 +132,45 @@ export function deletionImpact(entity: Entity, linkCount: (leaf: Entity) => numb
   return {
     elements: all.length,
     descendants: all.length - 1,
-    links: all.filter((e) => e.level === 3 || e.table === "section").reduce((n, e) => n + linkCount(e), 0),
+    links: all.filter((e) => e.level === 3).reduce((n, e) => n + linkCount(e), 0),
   };
 }
 
 /** Deletes an element, everything under it and every link that points to any of them. */
 export function deleteEntity(wb: ExcelJS.Workbook, entity: Entity) {
-  const byTable = new Map<TableName, Set<string>>();
-  for (const e of descendants(entity)) {
-    const names = byTable.get(e.table) ?? new Set<string>();
-    names.add(e.name);
-    byTable.set(e.table, names);
-  }
-  for (const [table, names] of byTable) {
-    editTable(wb, table, { remove: (row) => names.has(keyOf(table, row)) });
-  }
-  for (const relation of ["section_term", "section_field"] as const) {
-    editTable(wb, relation, {
-      remove: (row) =>
-        [...byTable].some(([table, names]) => {
-          const column = nameColumn(table);
-          return TABLE_BY_NAME[relation].columns.includes(column) && names.has(row[column] ?? "");
-        }),
+  const all = descendants(entity);
+  const gone = (table: TableName) => (row: Row) =>
+    all.some((e) => {
+      const columns = pathColumns(e.table);
+      const isRelation = TABLE_BY_NAME[table].level === undefined;
+      const applies = isRelation ? columns.every((c) => TABLE_BY_NAME[table].columns.includes(c)) : e.table === table;
+      return applies && matchPath(row, columns, namesOf(e));
     });
+  for (const table of new Set(all.map((e) => e.table))) editTable(wb, table, { remove: gone(table) });
+  for (const relation of ["section_term", "section_field"] as const) {
+    editTable(wb, relation, { remove: gone(relation) });
   }
 }
 
-/** Makes the links of `fixed` (a section, a term or a field) to the `other` table equal to `names`. */
+/** Makes the links between `fixed` (a section, a term or a field) and the elements of `other` equal to `targets`. */
 export function setLinks(
   wb: ExcelJS.Workbook,
   relation: "section_term" | "section_field",
-  fixed: { table: TableName; name: string },
+  fixed: Entity,
   other: TableName,
-  names: string[],
+  targets: Entity[],
 ) {
-  const fixedColumn = nameColumn(fixed.table);
-  const otherColumn = nameColumn(other);
-  const wanted = new Set(names);
+  const fixedColumns = pathColumns(fixed.table);
+  const otherColumns = pathColumns(other);
+  const fixedPath = namesOf(fixed);
   const ws = findSheet(wb, relation);
   if (!ws) throw new Error(`The "${relation}" sheet is missing.`);
-  const existing = new Set(
-    readSheet(ws)
-      .rows.filter((row) => row[fixedColumn] === fixed.name)
-      .map((row) => row[otherColumn] ?? ""),
-  );
+  const mine = readSheet(ws).rows.filter((row) => matchPath(row, fixedColumns, fixedPath));
+  const wanted = (row: Row) => targets.some((t) => matchPath(row, otherColumns, namesOf(t)));
   editTable(wb, relation, {
-    remove: (row) => row[fixedColumn] === fixed.name && !wanted.has(row[otherColumn] ?? ""),
-    append: names
-      .filter((name) => !existing.has(name))
-      .map((name) => ({ [fixedColumn]: fixed.name, [otherColumn]: name })),
+    remove: (row) => matchPath(row, fixedColumns, fixedPath) && !wanted(row),
+    append: targets
+      .filter((t) => !mine.some((row) => matchPath(row, otherColumns, namesOf(t))))
+      .map((t) => ({ ...pathValues(fixed.table, fixedPath), ...pathValues(other, namesOf(t)) })),
   });
-}
-
-/** Values that are derived from the parent rather than typed: a term's domain follows its category. */
-export function withDerived(
-  table: TableName,
-  values: Row,
-  parentOf: (table: TableName, name: string) => Entity | undefined,
-): Row {
-  if (table !== "term") return values;
-  const category = parentOf("category", values.category_name ?? "");
-  return { ...values, domain_name: category?.parent?.name ?? values.domain_name ?? "" };
 }

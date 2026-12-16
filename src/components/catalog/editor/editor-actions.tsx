@@ -281,11 +281,8 @@ function LinksForm({
 
   const save = async () => {
     setSaving(true);
-    const names = candidates.filter((e) => picked.has(e.key)).map((e) => e.name);
-    const ok = await mutate(
-      (wb) => setLinks(wb, relation, { table: entity.table, name: entity.name }, other, names),
-      `Links of “${entity.name}” saved`,
-    );
+    const chosen = candidates.filter((e) => picked.has(e.key));
+    const ok = await mutate((wb) => setLinks(wb, relation, entity, other, chosen), `Links of “${entity.name}” saved`);
     setSaving(false);
     if (ok) onClose();
   };

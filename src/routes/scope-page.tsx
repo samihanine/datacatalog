@@ -1,7 +1,7 @@
 import { getRouteApi } from "@tanstack/react-router";
 import { useCatalog } from "@/catalog/catalog-context";
 import { rememberLocation } from "@/catalog/last-location";
-import { type Entity, entityKey } from "@/catalog/model";
+import type { Entity } from "@/catalog/model";
 import { SCOPE_BY_ID, type ScopeId } from "@/catalog/schema";
 import { EntityTabs } from "@/components/catalog/entity-tabs";
 import { LevelSidebar } from "@/components/catalog/level-sidebar";
@@ -22,16 +22,11 @@ export function ScopePage() {
   if (!catalog) return null;
 
   const scope = SCOPE_BY_ID[scopeId as ScopeId];
-  const [t1, t2, t3] = scope.levels;
-  const find = (table: typeof t1, name: string | undefined, parent?: Entity) => {
-    if (!name) return undefined;
-    const entity = catalog.byKey.get(entityKey(table, name));
-    return entity && (!parent || entity.parent === parent) ? entity : undefined;
-  };
-  // No explicit selection: open the first level-1 element.
-  const l1 = find(t1, search.l1) ?? catalog.roots[scope.id][0];
-  const l2 = l1 && find(t2, search.l2, l1);
-  const l3 = l2 && find(t3, search.l3, l2);
+  // Names repeat under different parents, so each level is looked up among the children of the one above.
+  const roots = catalog.roots[scope.id];
+  const l1 = roots.find((e) => e.name === search.l1) ?? roots[0];
+  const l2 = l1?.children.find((e) => e.name === search.l2);
+  const l3 = l2?.children.find((e) => e.name === search.l3);
   const selected = l3 ?? l2 ?? l1;
 
   const chain = [l1, l2, l3].filter((entity): entity is Entity => Boolean(entity));
