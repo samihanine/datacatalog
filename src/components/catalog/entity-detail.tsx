@@ -3,10 +3,12 @@ import {
   ChevronRightIcon,
   CircleDotIcon,
   ExternalLinkIcon,
+  FlagIcon,
   FunctionSquareIcon,
   LightbulbIcon,
   LinkIcon,
   MessageSquareIcon,
+  ShieldCheckIcon,
   UsersIcon,
 } from "lucide-react";
 import { useCatalog } from "@/catalog/catalog-context";
@@ -198,7 +200,7 @@ export function EntityList({ entities }: { entities: Entity[] }) {
   );
 }
 
-/** One card per column of the Details tab: authors, status, comment and links. */
+/** One card per column of the Details tab: authors, status, reliability, flag, comment and links. */
 export function DetailsBlock({ entity }: { entity: Entity }) {
   const none = <p className="text-muted-foreground text-sm">Nothing yet.</p>;
   return (
@@ -228,6 +230,20 @@ export function DetailsBlock({ entity }: { entity: Entity }) {
         <span className="inline-flex items-center gap-1.5 rounded-md bg-[color-mix(in_oklch,var(--entity)_12%,transparent)] px-2.5 py-1 text-sm font-medium text-[var(--entity)]">
           {entity.status}
         </span>
+      </Panel>
+      <Panel
+        title="Reliability"
+        icon={<ShieldCheckIcon />}
+        action={<EditButton entity={entity} columns={["reliability"]} label="Edit reliability" />}
+      >
+        <span className="bg-muted/60 inline-flex rounded-md px-2.5 py-1 text-sm font-medium">{entity.reliability}</span>
+      </Panel>
+      <Panel
+        title="Flag"
+        icon={<FlagIcon />}
+        action={<EditButton entity={entity} columns={["flag"]} label="Edit flag" />}
+      >
+        <span className="bg-muted/60 inline-flex rounded-md px-2.5 py-1 font-mono text-sm">{entity.flag}</span>
       </Panel>
       <Panel
         title="Comment"

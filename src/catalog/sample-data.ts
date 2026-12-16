@@ -584,7 +584,13 @@ const STATUS_BY_TABLE: Partial<Record<TableName, string>> = {
   dataset: "validated",
 };
 const withDefaults = (table: TableName, rows: Row[], extra: (row: Row) => Row = () => ({})) =>
-  rows.map((row) => ({ ...extra(row), status: STATUS_BY_TABLE[table] ?? "draft", ...row }));
+  rows.map((row) => ({
+    ...extra(row),
+    status: STATUS_BY_TABLE[table] ?? "draft",
+    reliability: "medium",
+    flag: "manual",
+    ...row,
+  }));
 
 export const SAMPLE_DATA: Record<TableName, Row[]> = {
   domain: withDefaults("domain", domains),

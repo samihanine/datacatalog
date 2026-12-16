@@ -52,9 +52,11 @@ write and reads the file again instead.
 Every entity sheet has `<sheet>_name`, `summary` (one or two short sentences, plain text) and `description`
 (Markdown). `term` and `field` also have `fr_synonyms`, `en_synonyms` and `examples`.
 
-**Every sheet ends with four more columns**: `authors` (`Last First, Last First`, empty by default), `status`
+**Every sheet ends with six more columns**: `authors` (`Last First, Last First`, empty by default), `status`
 (`draft` by default, then `to be validated`, `validated`, `deprecated`; a dropdown), `comment` (free text) and `links`
-(urls separated by commas). They are shown and edited on the **Details** tab of each element.
+(urls separated by commas), `reliability` (`high`, `medium`, `low`; `medium` by default) and `flag` (where the content
+comes from: `manual` by default, or `ai_generated`). The last two are dropdowns too. They are shown and edited on the
+**Details** tab of each element.
 
 **Relations.** The `relation` sheet links two elements, even from different hierarchies: `from_type`, `from_path`,
 `to_type`, `to_path` (the type is the sheet name, `term`, `section`…, and the path lists the names from level 1,
@@ -89,7 +91,7 @@ match, ignoring case and accents. `⌘K` / `Ctrl+K` opens a quick search from an
 An element opens as a header (name, type, summary) followed by tabs. **Overview** is always there: the **Description**
 card first, then, for a page or a section and when the preview is on in Settings, a **Preview**, then the formula and the
 examples. The other tabs: **Descendants** (levels 1 and 2), **Synonyms** (terms and fields: an English card and a
-French card), **Relations** (the element's direct relations) and **Details** (authors, status, comment and links, one
+French card), **Relations** (the element's direct relations) and **Details** (authors, status, reliability, flag, comment and links, one
 card each). Opening a scope selects its first element.
 
 The level sidebar (light grey) starts with a filter box that finds elements of the scope by name (parents shown in grey). Below it is a tree: all level-1 items are always listed, and only the selected one shows its children (and the selected child its own), with a left guide line and a light background on the selected leaf.
@@ -103,7 +105,7 @@ The **Editor** switch (in Settings, remembered by the browser) adds buttons to e
   the rest (status starts at `draft`).
 - A pencil in the header of an element edits its name, parent, summary, URL and color. Each card has its own pencil:
   description (markdown with a toolbar and preview), formula, examples and synonyms (chips), position (four numbers),
-  authors, status, comment and links (Details tab). The **Relations** tab has _Add relation_: pick a type of element,
+  authors, status, reliability, flag, comment and links (Details tab). The **Relations** tab has _Add relation_: pick a type of element,
   search by name, tick the ones to relate.
 - The trash deletes an element after showing what goes with it (children, links).
 - Every dialog has a button that writes the Excel file straight away. Renaming also rewrites the path stored in its

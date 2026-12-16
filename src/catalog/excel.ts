@@ -4,7 +4,9 @@ import {
   COLOR_COLUMN,
   COLORED_COLUMNS,
   ENTITY_TABLES,
+  FLAGS,
   nameColumn,
+  RELIABILITIES,
   referencedTable,
   STATUSES,
   TABLE_BY_NAME,
@@ -143,6 +145,8 @@ export function analyzeWorkbook(wb: ExcelJS.Workbook): StructureReport {
 /** Columns whose cells take one of a fixed list of values. */
 const LITERAL_LISTS: Record<string, string[]> = {
   status: STATUSES,
+  reliability: RELIABILITIES,
+  flag: FLAGS,
   from_type: ENTITY_TABLES.map((t) => t.name),
   to_type: ENTITY_TABLES.map((t) => t.name),
 };
@@ -153,6 +157,8 @@ const COLUMN_WIDTHS: Record<string, number> = {
   [COLOR_COLUMN]: 18,
   authors: 28,
   status: 16,
+  reliability: 14,
+  flag: 14,
   comment: 40,
   links: 40,
   from_path: 44,

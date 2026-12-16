@@ -32,9 +32,14 @@ export const nameColumn = (table: string) => `${table}_name`;
 export const COLOR_COLUMN = "hexa_color_code";
 
 /** Columns every table ends with. */
-export const COMMON_COLUMNS = ["authors", "status", "comment", "links"];
+export const COMMON_COLUMNS = ["authors", "status", "comment", "links", "reliability", "flag"];
 export const STATUSES = ["draft", "to be validated", "validated", "deprecated"];
 export const DEFAULT_STATUS = "draft";
+export const RELIABILITIES = ["high", "medium", "low"];
+export const DEFAULT_RELIABILITY = "medium";
+/** Where the content comes from. */
+export const FLAGS = ["manual", "ai_generated"];
+export const DEFAULT_FLAG = "manual";
 /** Separates the names of a path in the relation table: "Sales > Revenue > ARR". */
 export const PATH_SEPARATOR = " > ";
 

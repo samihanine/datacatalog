@@ -56,7 +56,17 @@ describe("excel workbook", () => {
     expect(report.missingColumns).toEqual([
       {
         table: "domain",
-        columns: ["summary", "description", "hexa_color_code", "authors", "status", "comment", "links"],
+        columns: [
+          "summary",
+          "description",
+          "hexa_color_code",
+          "authors",
+          "status",
+          "comment",
+          "links",
+          "reliability",
+          "flag",
+        ],
       },
     ]);
 
@@ -75,6 +85,8 @@ describe("excel workbook", () => {
       "status",
       "comment",
       "links",
+      "reliability",
+      "flag",
     ]);
     expect(sheet?.getCell("B2").value).toBe("Alice");
     expect(loaded.getWorksheet("notes")?.getCell("A1").value).toBe("keep me");
@@ -101,7 +113,7 @@ describe("excel workbook", () => {
     const twice = await roundTrip(once);
     const model = validations(twice.getWorksheet("term") as ExcelJS.Worksheet).model;
     const keys = Object.keys(model).filter((k) => model[k]);
-    expect(new Set(keys.map((k) => k.replace(/\d+.*/, "")))).toEqual(new Set(["A", "B", "J"]));
+    expect(new Set(keys.map((k) => k.replace(/\d+.*/, "")))).toEqual(new Set(["A", "B", "J", "M", "N"]));
     expect(model.A2?.formulae?.[0]).toBe("'domain'!$A$2:$A$2000");
   });
 
@@ -126,6 +138,8 @@ describe("excel workbook", () => {
         status: "",
         comment: "",
         links: "",
+        reliability: "",
+        flag: "",
       },
     ]);
   });
@@ -152,6 +166,8 @@ describe("excel workbook", () => {
       "status",
       "comment",
       "links",
+      "reliability",
+      "flag",
     ]);
     expect(sheet?.getCell("B2").value).toBe("x");
     expect(sheet?.getCell("C2").value).toBe(3);

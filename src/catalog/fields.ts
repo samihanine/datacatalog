@@ -15,7 +15,9 @@ export type FieldKind =
   | "people"
   | "status"
   | "comment"
-  | "urls";
+  | "urls"
+  | "reliability"
+  | "flag";
 
 export const COLOR_PALETTE = ["#2563EB", "#059669", "#D97706", "#DC2626", "#7C3AED", "#0891B2", "#DB2777", "#65A30D"];
 
@@ -49,6 +51,10 @@ export function fieldKind(table: TableName, column: string): FieldKind | undefin
       return "comment";
     case "links":
       return "urls";
+    case "reliability":
+      return "reliability";
+    case "flag":
+      return "flag";
     default:
       // Other *_name columns (a term's domain) follow the parent and are never typed.
       return undefined;
@@ -69,6 +75,8 @@ export const FIELD_LABELS: Record<string, string> = {
   status: "Status",
   comment: "Comment",
   links: "Links",
+  reliability: "Reliability",
+  flag: "Flag",
 };
 
 /** Editable columns of a table, in sheet order. */
@@ -77,7 +85,7 @@ export const editableColumns = (table: TableName) =>
 
 /** What an element needs to exist: its name, its parent and, for level 1, its color. */
 /** Columns shown on the Details tab: who owns the element and where it stands. */
-export const DETAIL_COLUMNS = ["authors", "status", "comment", "links"];
+export const DETAIL_COLUMNS = ["authors", "status", "reliability", "flag", "comment", "links"];
 
 export const requiredColumns = (table: TableName) =>
   editableColumns(table).filter((column) => {

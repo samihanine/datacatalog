@@ -270,6 +270,30 @@ export function MarkdownInput({ value, onChange }: { value: string; onChange: (v
   );
 }
 
+/** A select over a fixed list, keeping an unknown current value selectable. */
+export function ChoiceSelect({
+  value,
+  onChange,
+  options,
+  fallback,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  options: string[];
+  fallback: string;
+}) {
+  const all = !value || options.includes(value) ? options : [...options, value];
+  return (
+    <select value={value || fallback} onChange={(event) => onChange(event.target.value)} className={inputClass}>
+      {all.map((option) => (
+        <option key={option} value={option}>
+          {option}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 /** The usual statuses, plus the current value if the file holds another one. */
 export function StatusSelect({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const options = STATUSES.includes(value) || !value ? STATUSES : [...STATUSES, value];

@@ -1,6 +1,8 @@
 import type { CatalogData, Row } from "./excel";
 import {
   COLOR_COLUMN,
+  DEFAULT_FLAG,
+  DEFAULT_RELIABILITY,
   DEFAULT_STATUS,
   type Level,
   nameColumn,
@@ -61,6 +63,8 @@ export interface Entity {
   /** "Last First" names, in the order of the column. */
   authors: string[];
   status: string;
+  reliability: string;
+  flag: string;
   comment: string;
   links: string[];
   /** Own color for level 1, inherited from the level-1 ancestor otherwise. */
@@ -175,6 +179,8 @@ export function buildCatalog(data: CatalogData): Catalog {
           examples: splitExamples(row.examples),
           authors: splitList(row.authors),
           status: row.status?.trim() || DEFAULT_STATUS,
+          reliability: row.reliability?.trim() || DEFAULT_RELIABILITY,
+          flag: row.flag?.trim() || DEFAULT_FLAG,
           comment: row.comment ?? "",
           links: splitList(row.links),
           parent,

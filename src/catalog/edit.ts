@@ -1,7 +1,16 @@
 import type ExcelJS from "exceljs";
 import { findSheet, type Row, readSheet, tableHeaders, writeTable } from "./excel";
 import { type Entity, pathOf, pathString } from "./model";
-import { DEFAULT_STATUS, PATH_SEPARATOR, pathColumns, SCOPE_BY_ID, TABLE_BY_NAME, type TableName } from "./schema";
+import {
+  DEFAULT_FLAG,
+  DEFAULT_RELIABILITY,
+  DEFAULT_STATUS,
+  PATH_SEPARATOR,
+  pathColumns,
+  SCOPE_BY_ID,
+  TABLE_BY_NAME,
+  type TableName,
+} from "./schema";
 
 /**
  * Row-level edits of the workbook, used by the editor. Structure and formatting are left to `formatWorkbook`,
@@ -76,7 +85,9 @@ export function addEntities(wb: ExcelJS.Workbook, table: TableName, rows: Row[])
 
 /** Appends a row. Columns missing from `values` stay empty. */
 export function addEntity(wb: ExcelJS.Workbook, table: TableName, values: Row) {
-  editTable(wb, table, { append: [{ status: DEFAULT_STATUS, ...values }] });
+  editTable(wb, table, {
+    append: [{ status: DEFAULT_STATUS, reliability: DEFAULT_RELIABILITY, flag: DEFAULT_FLAG, ...values }],
+  });
 }
 
 /** The path columns of a new element: its parent's whole path. */
@@ -183,7 +194,15 @@ export function addRelations(wb: ExcelJS.Workbook, from: Entity, targets: Entity
   const append = targets
     .map(sideOf)
     .filter((b) => !exists(b))
-    .map((b) => ({ from_type: a.type, from_path: a.path, to_type: b.type, to_path: b.path, status: DEFAULT_STATUS }));
+    .map((b) => ({
+      from_type: a.type,
+      from_path: a.path,
+      to_type: b.type,
+      to_path: b.path,
+      status: DEFAULT_STATUS,
+      reliability: DEFAULT_RELIABILITY,
+      flag: DEFAULT_FLAG,
+    }));
   if (append.length) editTable(wb, "relation", { append });
 }
 

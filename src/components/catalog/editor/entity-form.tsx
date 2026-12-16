@@ -14,11 +14,22 @@ import {
   requiredColumns,
 } from "@/catalog/fields";
 import { type Entity, parsePosition, splitExamples, splitList } from "@/catalog/model";
-import { DEFAULT_STATUS, nameColumn, SCOPE_BY_ID, TABLE_BY_NAME, type TableName } from "@/catalog/schema";
+import {
+  DEFAULT_FLAG,
+  DEFAULT_RELIABILITY,
+  DEFAULT_STATUS,
+  FLAGS,
+  nameColumn,
+  RELIABILITIES,
+  SCOPE_BY_ID,
+  TABLE_BY_NAME,
+  type TableName,
+} from "@/catalog/schema";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import {
   ChipsInput,
+  ChoiceSelect,
   ColorInput,
   Field,
   inputClass,
@@ -74,7 +85,11 @@ function EntityForm({
     const initial: Row = {};
     for (const column of editableColumns(table)) initial[column] = entity?.row[column] ?? "";
     // The parent is kept as the key of an element, since several parents can share a name.
-    if (adding) initial.status = DEFAULT_STATUS;
+    if (adding) {
+      initial.status = DEFAULT_STATUS;
+      initial.reliability = DEFAULT_RELIABILITY;
+      initial.flag = DEFAULT_FLAG;
+    }
     if (def.parentColumn) initial[def.parentColumn] = (adding ? parent : entity?.parent)?.key ?? "";
     if (adding) {
       if (def.level === 1)
@@ -273,6 +288,18 @@ function EntityForm({
         return (
           <Field key={column} label={labelText}>
             <StatusSelect value={value} onChange={set(column)} />
+          </Field>
+        );
+      case "reliability":
+        return (
+          <Field key={column} label={labelText}>
+            <ChoiceSelect value={value} onChange={set(column)} options={RELIABILITIES} fallback={DEFAULT_RELIABILITY} />
+          </Field>
+        );
+      case "flag":
+        return (
+          <Field key={column} label={labelText}>
+            <ChoiceSelect value={value} onChange={set(column)} options={FLAGS} fallback={DEFAULT_FLAG} />
           </Field>
         );
       case "comment":
