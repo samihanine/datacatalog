@@ -14,7 +14,7 @@ import {
   requiredColumns,
 } from "@/catalog/fields";
 import { type Entity, parsePosition, splitExamples, splitList } from "@/catalog/model";
-import { nameColumn, SCOPE_BY_ID, TABLE_BY_NAME, type TableName } from "@/catalog/schema";
+import { DEFAULT_STATUS, nameColumn, SCOPE_BY_ID, TABLE_BY_NAME, type TableName } from "@/catalog/schema";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import {
@@ -24,6 +24,7 @@ import {
   inputClass,
   MarkdownInput,
   PositionInput,
+  StatusSelect,
   SummaryInput,
   TextInput,
 } from "./inputs";
@@ -73,6 +74,7 @@ function EntityForm({
     const initial: Row = {};
     for (const column of editableColumns(table)) initial[column] = entity?.row[column] ?? "";
     // The parent is kept as the key of an element, since several parents can share a name.
+    if (adding) initial.status = DEFAULT_STATUS;
     if (def.parentColumn) initial[def.parentColumn] = (adding ? parent : entity?.parent)?.key ?? "";
     if (adding) {
       if (def.level === 1)
@@ -118,6 +120,10 @@ function EntityForm({
           break;
         case "position":
           if (value && !parsePosition(value)) found[column] = "Fill x, y, w and h with numbers.";
+          break;
+        case "urls":
+          if (splitList(value).some((link) => !/^https?:\/\/\S+$/i.test(link)))
+            found[column] = "Every link must start with http:// or https://.";
           break;
       }
     }
@@ -245,6 +251,49 @@ function EntityForm({
               onChange={(items) => set(column)(items.join(", "))}
               separators={/,/}
               placeholder="Add a synonym"
+            />
+          </Field>
+        );
+      case "people":
+        return (
+          <Field
+            key={column}
+            label={labelText}
+            hint="Last name then first name, for example “Doe John”. Press Enter after each person."
+          >
+            <ChipsInput
+              items={splitList(value)}
+              onChange={(items) => set(column)(items.join(", "))}
+              separators={/,/}
+              placeholder="Add an author"
+            />
+          </Field>
+        );
+      case "status":
+        return (
+          <Field key={column} label={labelText}>
+            <StatusSelect value={value} onChange={set(column)} />
+          </Field>
+        );
+      case "comment":
+        return (
+          <Field key={column} label={labelText}>
+            <textarea
+              value={value}
+              rows={3}
+              onChange={(event) => set(column)(event.target.value)}
+              className={inputClass}
+            />
+          </Field>
+        );
+      case "urls":
+        return (
+          <Field key={column} label={labelText} error={error} hint="Press Enter after each URL.">
+            <ChipsInput
+              items={splitList(value)}
+              onChange={(items) => set(column)(items.join(", "))}
+              separators={/,/}
+              placeholder="https://…"
             />
           </Field>
         );

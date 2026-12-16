@@ -1,14 +1,25 @@
 import { Link } from "@tanstack/react-router";
-import { ChevronRightIcon, ExternalLinkIcon, FunctionSquareIcon, LightbulbIcon } from "lucide-react";
+import {
+  ChevronRightIcon,
+  CircleDotIcon,
+  ExternalLinkIcon,
+  FunctionSquareIcon,
+  LightbulbIcon,
+  LinkIcon,
+  MessageSquareIcon,
+  UsersIcon,
+} from "lucide-react";
 import { useCatalog } from "@/catalog/catalog-context";
+import { DETAIL_COLUMNS } from "@/catalog/fields";
 import { type Entity, pathOf, scopeOf } from "@/catalog/model";
 import { linkTo } from "@/catalog/navigation";
 import { TABLE_BY_NAME, type TableName } from "@/catalog/schema";
+import { useSettings } from "@/catalog/settings";
 import { AddChildButton, DeleteButton, EditButton } from "./editor/editor-actions";
 import { EntityIcon } from "./entity-chip";
 import { Markdown } from "./markdown";
-import { PageLayout } from "./page-layout";
 import { Panel } from "./panel";
+import { SectionPreview } from "./section-preview";
 
 /**
  * The building blocks of an entity page. Each block renders nothing when the entity has no data for it,
@@ -46,7 +57,7 @@ export function Breadcrumb({ entity }: { entity: Entity }) {
 const headerColumns = (entity: Entity) =>
   TABLE_BY_NAME[entity.table].columns.filter((column) => column !== "description" && !LONG_COLUMNS.has(column));
 
-const LONG_COLUMNS = new Set(["formula", "fr_synonyms", "en_synonyms", "examples", "position"]);
+const LONG_COLUMNS = new Set(["formula", "fr_synonyms", "en_synonyms", "examples", "position", ...DETAIL_COLUMNS]);
 
 export function EntityHeader({ entity }: { entity: Entity }) {
   const scope = scopeOf(entity);
@@ -103,20 +114,16 @@ export function FormulaBlock({ entity }: { entity: Entity }) {
   );
 }
 
-/** A section drawn where it sits on its page, under the title "Preview". */
+/** The "Preview" card of a section, shown only when the preview is switched on in Settings. */
 export function PreviewBlock({ entity }: { entity: Entity }) {
-  const { editor } = useCatalog();
-  if (entity.table !== "section" || !entity.parent) return null;
-  const action = <EditButton entity={entity} columns={["position"]} label="Edit position" />;
-  if (!entity.position) {
-    if (!editor) return null;
-    return (
-      <Panel title="Preview" action={action}>
-        <p className="text-muted-foreground text-sm">No position yet.</p>
-      </Panel>
-    );
-  }
-  return <PageLayout page={entity.parent} highlight={entity} action={action} />;
+  const { preview } = useSettings();
+  if (!preview || entity.table !== "section") return null;
+  return (
+    <SectionPreview
+      section={entity}
+      action={<EditButton entity={entity} columns={["position"]} label="Edit position" />}
+    />
+  );
 }
 
 export function DescriptionBlock({ entity }: { entity: Entity }) {
@@ -187,10 +194,77 @@ export function EntityList({ entities }: { entities: Entity[] }) {
   );
 }
 
+/** One card per column of the Details tab: authors, status, comment and links. */
+export function DetailsBlock({ entity }: { entity: Entity }) {
+  const none = <p className="text-muted-foreground text-sm">Nothing yet.</p>;
+  return (
+    <div className="grid gap-4 sm:grid-cols-2">
+      <Panel
+        title="Authors"
+        icon={<UsersIcon />}
+        action={<EditButton entity={entity} columns={["authors"]} label="Edit authors" />}
+      >
+        {entity.authors.length === 0 ? (
+          none
+        ) : (
+          <ul className="flex flex-wrap gap-1.5">
+            {entity.authors.map((author) => (
+              <li key={author} className="bg-muted/60 rounded-md px-2.5 py-1 text-sm">
+                {author}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Panel>
+      <Panel
+        title="Status"
+        icon={<CircleDotIcon />}
+        action={<EditButton entity={entity} columns={["status"]} label="Edit status" />}
+      >
+        <span className="inline-flex items-center gap-1.5 rounded-md bg-[color-mix(in_oklch,var(--entity)_12%,transparent)] px-2.5 py-1 text-sm font-medium text-[var(--entity)]">
+          {entity.status}
+        </span>
+      </Panel>
+      <Panel
+        title="Comment"
+        icon={<MessageSquareIcon />}
+        action={<EditButton entity={entity} columns={["comment"]} label="Edit comment" />}
+      >
+        {entity.comment ? <p className="text-sm whitespace-pre-wrap">{entity.comment}</p> : none}
+      </Panel>
+      <Panel
+        title="Links"
+        icon={<LinkIcon />}
+        action={<EditButton entity={entity} columns={["links"]} label="Edit links" />}
+      >
+        {entity.links.length === 0 ? (
+          none
+        ) : (
+          <ul className="flex flex-col gap-1">
+            {entity.links.map((link) => (
+              <li key={link}>
+                <a
+                  href={link}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:bg-muted flex items-center gap-2 rounded-md px-2 py-1 text-sm break-all"
+                >
+                  <ExternalLinkIcon className="text-muted-foreground size-3.5 shrink-0" />
+                  {link}
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Panel>
+    </div>
+  );
+}
+
 export function ChildrenBlock({ entity }: { entity: Entity }) {
   if (entity.level >= 3) return null;
   const scope = scopeOf(entity);
-  const label = (scope.labels as readonly string[])[entity.level] ?? "";
+  const label = "Descendants";
   return (
     <Panel
       title={`${label} · ${entity.children.length}`}

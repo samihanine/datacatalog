@@ -1,8 +1,10 @@
 import type { CatalogData, Row } from "./excel";
 import {
   COLOR_COLUMN,
+  DEFAULT_STATUS,
   type Level,
   nameColumn,
+  PATH_SEPARATOR,
   pathColumns,
   SCOPE_BY_ID,
   SCOPES,
@@ -56,6 +58,11 @@ export interface Entity {
   enSynonyms: string[];
   formula: string;
   examples: string[];
+  /** "Last First" names, in the order of the column. */
+  authors: string[];
+  status: string;
+  comment: string;
+  links: string[];
   /** Own color for level 1, inherited from the level-1 ancestor otherwise. */
   color?: string;
   parent?: Entity;
@@ -71,11 +78,8 @@ export interface Issue {
 export interface Catalog {
   byKey: Map<string, Entity>;
   roots: Record<ScopeId, Entity[]>;
-  /** Section key → linked term keys / field keys, and the reverse. */
-  sectionTerms: Map<string, Set<string>>;
-  sectionFields: Map<string, Set<string>>;
-  termSections: Map<string, Set<string>>;
-  fieldSections: Map<string, Set<string>>;
+  /** Entity key → its direct relations (both directions, the other side is given). */
+  relations: Map<string, Entity[]>;
   issues: Issue[];
   counts: Record<TableName, number>;
 }
@@ -87,12 +91,6 @@ const normalizeColor = (value: string | undefined) => {
   const hex = value?.trim().replace(/^#/, "") ?? "";
   if (/^[0-9a-f]{3}$/i.test(hex)) return `#${[...hex].map((c) => c + c).join("")}`;
   return /^[0-9a-f]{6}$/i.test(hex) ? `#${hex}` : undefined;
-};
-
-const addLink = (map: Map<string, Set<string>>, from: string, to: string) => {
-  const set = map.get(from) ?? new Set<string>();
-  set.add(to);
-  map.set(from, set);
 };
 
 export function buildCatalog(data: CatalogData): Catalog {
@@ -175,6 +173,10 @@ export function buildCatalog(data: CatalogData): Catalog {
           enSynonyms: splitList(row.en_synonyms),
           formula: row.formula ?? "",
           examples: splitExamples(row.examples),
+          authors: splitList(row.authors),
+          status: row.status?.trim() || DEFAULT_STATUS,
+          comment: row.comment ?? "",
+          links: splitList(row.links),
           parent,
           children: [],
           row,
@@ -187,75 +189,40 @@ export function buildCatalog(data: CatalogData): Catalog {
     });
   }
 
-  const sectionTerms = new Map<string, Set<string>>();
-  const termSections = new Map<string, Set<string>>();
-  const sectionFields = new Map<string, Set<string>>();
-  const fieldSections = new Map<string, Set<string>>();
-
-  const link = (
-    table: TableName,
-    other: TableName,
-    forward: Map<string, Set<string>>,
-    backward: Map<string, Set<string>>,
-  ) => {
-    for (const row of data[table]) {
-      const section = resolve("section", row).entity;
-      const target = resolve(other, row).entity;
-      if (!section || !target) {
-        issues.push({
-          table,
-          message: `Link "${row.section_name}" → "${row[nameColumn(other)]}" points to something that does not exist, or that exists several times without its full path.`,
-        });
-        continue;
-      }
-      addLink(forward, section.key, target.key);
-      addLink(backward, target.key, section.key);
-    }
+  const relations = new Map<string, Entity[]>();
+  const connect = (a: Entity, b: Entity) => {
+    const list = relations.get(a.key) ?? [];
+    if (!list.includes(b)) relations.set(a.key, [...list, b]);
   };
-  link("section_term", "term", sectionTerms, termSections);
-  link("section_field", "field", sectionFields, fieldSections);
+  for (const row of data.relation) {
+    const find = (type: string | undefined, path: string | undefined) =>
+      type && path && type in TABLE_BY_NAME
+        ? byKey.get(
+            entityKey(
+              type as TableName,
+              path.split(PATH_SEPARATOR).map((part) => part.trim()),
+            ),
+          )
+        : undefined;
+    const from = find(row.from_type, row.from_path);
+    const to = find(row.to_type, row.to_path);
+    if (!from || !to) {
+      issues.push({
+        table: "relation",
+        message: `Relation ${row.from_type} “${row.from_path}” → ${row.to_type} “${row.to_path}” points to something that does not exist.`,
+      });
+      continue;
+    }
+    connect(from, to);
+    connect(to, from);
+  }
 
   const counts = Object.fromEntries(Object.entries(data).map(([table, rows]) => [table, rows.length])) as Record<
     TableName,
     number
   >;
 
-  return { byKey, roots, sectionTerms, sectionFields, termSections, fieldSections, issues, counts };
-}
-
-/** The entity itself when it is a leaf, otherwise all its level-3 descendants. */
-export function leaves(entity: Entity): Entity[] {
-  if (entity.level === 3) return [entity];
-  return entity.children.flatMap(leaves);
-}
-
-const collect = (catalog: Catalog, keys: Iterable<string>) => {
-  const result: Entity[] = [];
-  for (const key of new Set(keys)) {
-    const entity = catalog.byKey.get(key);
-    if (entity) result.push(entity);
-  }
-  return result;
-};
-
-const via = (map: Map<string, Set<string>>, keys: string[]) => keys.flatMap((key) => [...(map.get(key) ?? [])]);
-
-/**
- * Leaves of the two other scopes linked to an entity, through all its descendants, without duplicates.
- * Every link goes through sections: term ↔ section ↔ field.
- */
-export function relatedLeaves(catalog: Catalog, entity: Entity): Record<ScopeId, Entity[]> {
-  const own = leaves(entity).map((e) => e.key);
-  let sections: string[];
-  if (entity.scope === "usage") sections = own;
-  else if (entity.scope === "glossary") sections = via(catalog.termSections, own);
-  else sections = via(catalog.fieldSections, own);
-
-  return {
-    usage: entity.scope === "usage" ? [] : collect(catalog, sections),
-    glossary: entity.scope === "glossary" ? [] : collect(catalog, via(catalog.sectionTerms, sections)),
-    dictionary: entity.scope === "dictionary" ? [] : collect(catalog, via(catalog.sectionFields, sections)),
-  };
+  return { byKey, roots, relations, issues, counts };
 }
 
 /** Groups leaves under their level-1 ancestor, keeping the order of the catalog. */
@@ -282,3 +249,9 @@ export function pathOf(entity: Entity): Entity[] {
 }
 
 export const scopeOf = (entity: Entity) => SCOPE_BY_ID[entity.scope];
+
+/** The path of an element as stored in the relation table: "Sales > Revenue > ARR". */
+export const pathString = (entity: Entity) =>
+  pathOf(entity)
+    .map((e) => e.name)
+    .join(PATH_SEPARATOR);

@@ -1,17 +1,18 @@
 import { motion } from "motion/react";
-import { useMemo, useState } from "react";
-import { type Catalog, type Entity, relatedLeaves, scopeOf } from "@/catalog/model";
+import { useState } from "react";
+import type { Catalog, Entity } from "@/catalog/model";
 import { cn } from "@/lib/utils";
 import { entityStyle } from "./entity-chip";
 import {
   ChildrenBlock,
   DescriptionBlock,
+  DetailsBlock,
   EntityHeader,
   ExamplesBlock,
   FormulaBlock,
   PreviewBlock,
 } from "./entity-detail";
-import { LinkedPanel, otherScopes } from "./related-panels";
+import { RelationsPanel } from "./relations-panel";
 import { SynonymCards } from "./synonym-cards";
 
 interface Tab {
@@ -25,29 +26,17 @@ interface Tab {
  * the other scopes only appear when the entity has something to show for them.
  */
 export function EntityTabs({ catalog, entity }: { catalog: Catalog; entity: Entity }) {
-  const related = useMemo(() => relatedLeaves(catalog, entity), [catalog, entity]);
-  const scope = scopeOf(entity);
   // Synonyms exist for terms and fields only; those always get the tab so a missing column is easy to spot.
   const hasSynonyms = entity.table === "term" || entity.table === "field";
 
   const tabs: Tab[] = [
     { id: "overview", label: "Overview" },
-    ...(entity.level < 3
-      ? [
-          {
-            id: "children",
-            label: (scope.labels as readonly string[])[entity.level] ?? "Children",
-            count: entity.children.length,
-          },
-        ]
-      : []),
+    ...(entity.level < 3 ? [{ id: "children", label: "Descendants", count: entity.children.length }] : []),
     ...(hasSynonyms
       ? [{ id: "synonyms", label: "Synonyms", count: entity.enSynonyms.length + entity.frSynonyms.length }]
       : []),
-    // Links go through sections, so only the deepest level shows them.
-    ...(entity.level === 3
-      ? otherScopes(entity).map((s) => ({ id: `linked-${s.id}`, label: s.label, count: related[s.id].length }))
-      : []),
+    { id: "relations", label: "Relations", count: catalog.relations.get(entity.key)?.length ?? 0 },
+    { id: "details", label: "Details" },
   ];
 
   // The chosen tab sticks while browsing siblings, and falls back to Overview when the new entity has no such tab.
@@ -104,10 +93,8 @@ export function EntityTabs({ catalog, entity }: { catalog: Catalog; entity: Enti
           </>
         )}
         {current === "children" && <ChildrenBlock entity={entity} />}
-        {current.startsWith("linked-") &&
-          otherScopes(entity)
-            .filter((s) => `linked-${s.id}` === current)
-            .map((s) => <LinkedPanel key={s.id} catalog={catalog} entity={entity} scope={s} related={related} />)}
+        {current === "relations" && <RelationsPanel catalog={catalog} entity={entity} />}
+        {current === "details" && <DetailsBlock entity={entity} />}
         {current === "synonyms" && <SynonymCards entity={entity} />}
       </motion.div>
     </article>

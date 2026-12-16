@@ -1,5 +1,5 @@
 /**
- * The Excel schema: 11 sheets, one table per sheet, starting in A1.
+ * The Excel schema: 10 sheets, one table per sheet, starting in A1.
  * Every reference column is named `<table>_name` and points to the `<table>_name` column of its sheet.
  */
 
@@ -16,8 +16,7 @@ export type TableName =
   | "dataset"
   | "table"
   | "field"
-  | "section_field"
-  | "section_term";
+  | "relation";
 
 export interface TableDef {
   name: TableName;
@@ -32,7 +31,14 @@ export interface TableDef {
 export const nameColumn = (table: string) => `${table}_name`;
 export const COLOR_COLUMN = "hexa_color_code";
 
-export const TABLES: TableDef[] = [
+/** Columns every table ends with. */
+export const COMMON_COLUMNS = ["authors", "status", "comment", "links"];
+export const STATUSES = ["draft", "to be validated", "validated", "deprecated"];
+export const DEFAULT_STATUS = "draft";
+/** Separates the names of a path in the relation table: "Sales > Revenue > ARR". */
+export const PATH_SEPARATOR = " > ";
+
+const BASE_TABLES: TableDef[] = [
   {
     name: "domain",
     scope: "glossary",
@@ -73,7 +79,7 @@ export const TABLES: TableDef[] = [
     scope: "usage",
     level: 2,
     parentColumn: "report_name",
-    columns: ["report_name", "page_name", "summary", "description"],
+    columns: ["report_name", "page_name", "summary", "description", "url"],
   },
   {
     name: "section",
@@ -113,14 +119,19 @@ export const TABLES: TableDef[] = [
     ],
   },
   {
-    name: "section_field",
-    columns: ["report_name", "page_name", "section_name", "dataset_name", "table_name", "field_name"],
-  },
-  {
-    name: "section_term",
-    columns: ["report_name", "page_name", "section_name", "domain_name", "category_name", "term_name"],
+    // Links two elements, possibly of different hierarchies. It never defines a hierarchy.
+    name: "relation",
+    columns: ["from_type", "from_path", "to_type", "to_path"],
   },
 ];
+
+export const TABLES: TableDef[] = BASE_TABLES.map((table) => ({
+  ...table,
+  columns: [...table.columns, ...COMMON_COLUMNS],
+}));
+
+/** Tables that are elements of a hierarchy (everything but the relation table). */
+export const ENTITY_TABLES = TABLES.filter((t) => t.scope);
 
 /**
  * Names are unique among siblings only, so an element is identified by its path. Every table holds the whole path of

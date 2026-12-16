@@ -149,7 +149,7 @@ function Setup() {
   if (report.isEmpty) {
     return (
       <>
-        <Title subtitle={`${fileName} is empty. Create the 11 catalog sheets to get started.`}>
+        <Title subtitle={`${fileName} is empty. Create the 10 catalog sheets to get started.`}>
           Set up your catalog
         </Title>
         <div className="mt-8 grid gap-3 sm:grid-cols-2">

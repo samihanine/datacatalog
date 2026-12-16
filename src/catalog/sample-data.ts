@@ -549,31 +549,56 @@ const sectionByName = by(sections, "section_name");
 const termByName = by(terms, "term_name");
 const fieldByName = by(fields, "field_name");
 
-const withPath = (rows: Row[], extra: (row: Row) => Row) => rows.map((row) => ({ ...extra(row), ...row }));
+const sectionPath = (name: string) => {
+  const page = sectionByName.get(name)?.page_name ?? "";
+  return [pageByName.get(page)?.report_name ?? "", page, name].join(" > ");
+};
+const termPath = (name: string) => {
+  const term = termByName.get(name);
+  return [term?.domain_name ?? "", term?.category_name ?? "", name].join(" > ");
+};
+const fieldPath = (name: string) => {
+  const table = fieldByName.get(name)?.table_name ?? "";
+  return [tableByName.get(table)?.dataset_name ?? "", table, name].join(" > ");
+};
 
-const sectionPath = (row: Row): Row => ({
-  report_name: pageByName.get(sectionByName.get(row.section_name ?? "")?.page_name ?? "")?.report_name ?? "",
-  page_name: sectionByName.get(row.section_name ?? "")?.page_name ?? "",
-});
+/** Sections use terms and fields: the former section_term / section_field links, as relations. */
+const relations: Row[] = [
+  ...sectionTerms.map((row) => ({
+    from_type: "section",
+    from_path: sectionPath(row.section_name ?? ""),
+    to_type: "term",
+    to_path: termPath(row.term_name ?? ""),
+  })),
+  ...sectionFields.map((row) => ({
+    from_type: "section",
+    from_path: sectionPath(row.section_name ?? ""),
+    to_type: "field",
+    to_path: fieldPath(row.field_name ?? ""),
+  })),
+];
+
+const STATUS_BY_TABLE: Partial<Record<TableName, string>> = {
+  domain: "validated",
+  report: "validated",
+  dataset: "validated",
+};
+const withDefaults = (table: TableName, rows: Row[], extra: (row: Row) => Row = () => ({})) =>
+  rows.map((row) => ({ ...extra(row), status: STATUS_BY_TABLE[table] ?? "draft", ...row }));
 
 export const SAMPLE_DATA: Record<TableName, Row[]> = {
-  domain: domains,
-  category: categories,
-  term: terms,
-  report: reports,
-  page: pages,
-  section: withPath(sections, (row) => ({ report_name: pageByName.get(row.page_name ?? "")?.report_name ?? "" })),
-  dataset: datasets,
-  table: tables,
-  field: withPath(fields, (row) => ({ dataset_name: tableByName.get(row.table_name ?? "")?.dataset_name ?? "" })),
-  section_field: withPath(sectionFields, (row) => ({
-    ...sectionPath(row),
-    dataset_name: tableByName.get(fieldByName.get(row.field_name ?? "")?.table_name ?? "")?.dataset_name ?? "",
-    table_name: fieldByName.get(row.field_name ?? "")?.table_name ?? "",
+  domain: withDefaults("domain", domains),
+  category: withDefaults("category", categories),
+  term: withDefaults("term", terms),
+  report: withDefaults("report", reports),
+  page: withDefaults("page", pages),
+  section: withDefaults("section", sections, (row) => ({
+    report_name: pageByName.get(row.page_name ?? "")?.report_name ?? "",
   })),
-  section_term: withPath(sectionTerms, (row) => ({
-    ...sectionPath(row),
-    domain_name: termByName.get(row.term_name ?? "")?.domain_name ?? "",
-    category_name: termByName.get(row.term_name ?? "")?.category_name ?? "",
+  dataset: withDefaults("dataset", datasets),
+  table: withDefaults("table", tables),
+  field: withDefaults("field", fields, (row) => ({
+    dataset_name: tableByName.get(row.table_name ?? "")?.dataset_name ?? "",
   })),
+  relation: withDefaults("relation", relations),
 };

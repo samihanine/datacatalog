@@ -1,23 +1,11 @@
-import { Menu } from "@base-ui/react/menu";
 import { Popover } from "@base-ui/react/popover";
-import { Switch } from "@base-ui/react/switch";
 import { Link, useRouterState } from "@tanstack/react-router";
-import {
-  DownloadIcon,
-  FileSpreadsheetIcon,
-  FolderOpenIcon,
-  LogOutIcon,
-  PencilIcon,
-  RefreshCwIcon,
-  SearchIcon,
-  TriangleAlertIcon,
-} from "lucide-react";
+import { SearchIcon, SettingsIcon, TriangleAlertIcon } from "lucide-react";
 import { motion } from "motion/react";
 import { useCatalog } from "@/catalog/catalog-context";
 import { SCOPE_ICONS } from "@/catalog/icons";
 import { lastLocation } from "@/catalog/last-location";
 import { SCOPES } from "@/catalog/schema";
-import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { BrandMark } from "./brand";
@@ -91,31 +79,10 @@ export function AppHeader({ onSearch }: { onSearch: () => void }) {
           <SearchIcon />
           <kbd className="bg-muted rounded border px-1 font-sans text-[10px]">⌘K</kbd>
         </Button>
-        <EditorSwitch />
         <IssuesButton />
-        <FileMenu />
-        <ThemeToggle />
+        <SettingsLink />
       </div>
     </header>
-  );
-}
-
-function EditorSwitch() {
-  const { editor, setEditor } = useCatalog();
-  return (
-    // biome-ignore lint/a11y/noLabelWithoutControl: the switch inside is the control
-    <label className="text-muted-foreground hover:text-foreground flex cursor-pointer items-center gap-2 px-2 text-sm select-none">
-      <PencilIcon className="size-3.5" />
-      <span className="hidden md:inline">Editor</span>
-      <Switch.Root
-        checked={editor}
-        onCheckedChange={setEditor}
-        aria-label="Editor mode"
-        className="data-[checked]:bg-foreground bg-input focus-visible:ring-ring/50 relative h-4.5 w-8 shrink-0 rounded-full transition-colors outline-none focus-visible:ring-2"
-      >
-        <Switch.Thumb className="bg-background absolute top-0.5 left-0.5 size-3.5 rounded-full shadow-sm transition-transform data-[checked]:translate-x-3.5" />
-      </Switch.Root>
-    </label>
   );
 }
 
@@ -153,39 +120,21 @@ function IssuesButton() {
   );
 }
 
-const itemClass =
-  "flex cursor-default items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm outline-none select-none data-[highlighted]:bg-muted [&_svg]:size-4 [&_svg]:text-muted-foreground";
-
-function FileMenu() {
-  const { reload, pickFile, close, download, canWrite, pendingDownload } = useCatalog();
+function SettingsLink() {
+  const { pendingDownload } = useCatalog();
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
   return (
-    <Menu.Root>
-      <Menu.Trigger render={<Button variant="ghost" size="icon-sm" className="relative size-8" aria-label="File" />}>
-        <FileSpreadsheetIcon />
-        {pendingDownload && <span className="absolute top-1 right-1 size-2 rounded-full bg-sky-500" />}
-      </Menu.Trigger>
-      <Menu.Portal>
-        <Menu.Positioner sideOffset={6} align="end" className="z-50">
-          <Menu.Popup className="bg-popover text-popover-foreground w-56 origin-[var(--transform-origin)] rounded-xl border p-1 transition-[transform,opacity] data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
-            {canWrite && (
-              <Menu.Item className={itemClass} onClick={() => void reload()}>
-                <RefreshCwIcon /> Reload from Excel
-              </Menu.Item>
-            )}
-            <Menu.Item className={itemClass} onClick={() => void download()}>
-              <DownloadIcon /> Download a copy
-              {pendingDownload && <span className="ml-auto size-2 rounded-full bg-sky-500" />}
-            </Menu.Item>
-            <Menu.Item className={itemClass} onClick={() => void pickFile()}>
-              <FolderOpenIcon /> Open another file
-            </Menu.Item>
-            <Menu.Separator className="bg-border my-1 h-px" />
-            <Menu.Item className={itemClass} onClick={() => void close()}>
-              <LogOutIcon /> Close file
-            </Menu.Item>
-          </Menu.Popup>
-        </Menu.Positioner>
-      </Menu.Portal>
-    </Menu.Root>
+    <Link
+      to="/settings"
+      aria-label="Settings"
+      title="Settings"
+      className={cn(
+        "hover:bg-muted relative grid size-8 place-items-center rounded-md transition-colors",
+        pathname === "/settings" ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground",
+      )}
+    >
+      <SettingsIcon className="size-4" />
+      {pendingDownload && <span className="absolute top-1 right-1 size-2 rounded-full bg-sky-500" />}
+    </Link>
   );
 }

@@ -21,10 +21,10 @@ describe("excel workbook", () => {
     wb.addWorksheet("Sheet1");
     const report = analyzeWorkbook(wb);
     expect(report.isEmpty).toBe(true);
-    expect(report.missingSheets).toHaveLength(11);
+    expect(report.missingSheets).toHaveLength(10);
   });
 
-  it("creates the 11 sheets with sample data and drops the blank default sheet", async () => {
+  it("creates the 10 sheets with sample data and drops the blank default sheet", async () => {
     const wb = new ExcelJS.Workbook();
     wb.addWorksheet("Sheet1");
     setupWorkbook(wb, { sampleData: true });
@@ -54,7 +54,10 @@ describe("excel workbook", () => {
     const report = analyzeWorkbook(wb);
     expect(report.isEmpty).toBe(false);
     expect(report.missingColumns).toEqual([
-      { table: "domain", columns: ["summary", "description", "hexa_color_code"] },
+      {
+        table: "domain",
+        columns: ["summary", "description", "hexa_color_code", "authors", "status", "comment", "links"],
+      },
     ]);
 
     setupWorkbook(wb, { sampleData: true });
@@ -68,6 +71,10 @@ describe("excel workbook", () => {
       "summary",
       "description",
       "hexa_color_code",
+      "authors",
+      "status",
+      "comment",
+      "links",
     ]);
     expect(sheet?.getCell("B2").value).toBe("Alice");
     expect(loaded.getWorksheet("notes")?.getCell("A1").value).toBe("keep me");
@@ -94,7 +101,7 @@ describe("excel workbook", () => {
     const twice = await roundTrip(once);
     const model = validations(twice.getWorksheet("term") as ExcelJS.Worksheet).model;
     const keys = Object.keys(model).filter((k) => model[k]);
-    expect(new Set(keys.map((k) => k.replace(/\d+.*/, "")))).toEqual(new Set(["A", "B"]));
+    expect(new Set(keys.map((k) => k.replace(/\d+.*/, "")))).toEqual(new Set(["A", "B", "J"]));
     expect(model.A2?.formulae?.[0]).toBe("'domain'!$A$2:$A$2000");
   });
 
@@ -110,7 +117,16 @@ describe("excel workbook", () => {
     expect(sheet?.getCell("B3").value).toBe("Contracts");
     expect(sheet?.getCell("B4").value ?? null).toBe(null);
     expect(readCatalogData(loaded).category).toEqual([
-      { domain_name: "Legal", category_name: "Contracts", summary: "Signed agreements.", description: "Body" },
+      {
+        domain_name: "Legal",
+        category_name: "Contracts",
+        summary: "Signed agreements.",
+        description: "Body",
+        authors: "",
+        status: "",
+        comment: "",
+        links: "",
+      },
     ]);
   });
 
@@ -132,6 +148,10 @@ describe("excel workbook", () => {
       "summary",
       "description",
       "hexa_color_code",
+      "authors",
+      "status",
+      "comment",
+      "links",
     ]);
     expect(sheet?.getCell("B2").value).toBe("x");
     expect(sheet?.getCell("C2").value).toBe(3);

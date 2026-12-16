@@ -1,7 +1,7 @@
 import type ExcelJS from "exceljs";
 import { findSheet, type Row, readSheet, tableHeaders, writeTable } from "./excel";
-import { type Entity, pathOf } from "./model";
-import { pathColumns, SCOPE_BY_ID, TABLE_BY_NAME, type TableName } from "./schema";
+import { type Entity, pathOf, pathString } from "./model";
+import { DEFAULT_STATUS, PATH_SEPARATOR, pathColumns, SCOPE_BY_ID, TABLE_BY_NAME, type TableName } from "./schema";
 
 /**
  * Row-level edits of the workbook, used by the editor. Structure and formatting are left to `formatWorkbook`,
@@ -76,7 +76,7 @@ export function addEntities(wb: ExcelJS.Workbook, table: TableName, rows: Row[])
 
 /** Appends a row. Columns missing from `values` stay empty. */
 export function addEntity(wb: ExcelJS.Workbook, table: TableName, values: Row) {
-  editTable(wb, table, { append: [values] });
+  editTable(wb, table, { append: [{ status: DEFAULT_STATUS, ...values }] });
 }
 
 /** The path columns of a new element: its parent's whole path. */
@@ -111,10 +111,7 @@ export function updateEntity(wb: ExcelJS.Workbook, entity: Entity, values: Row, 
   if (newPath.join("\u241F") === oldPath.join("\u241F")) return;
   const scope = SCOPE_BY_ID[entity.scope];
   const lower = scope.levels.filter((_, i) => i + 1 > entity.level);
-  const links = (["section_term", "section_field"] as const).filter((relation) =>
-    columns.every((column) => TABLE_BY_NAME[relation].columns.includes(column)),
-  );
-  for (const table of [...lower, ...links]) {
+  for (const table of lower) {
     editTable(wb, table, {
       update: {
         where: (row) => matchPath(row, columns, oldPath),
@@ -122,6 +119,27 @@ export function updateEntity(wb: ExcelJS.Workbook, entity: Entity, values: Row, 
       },
     });
   }
+
+  // Relations point to elements by type and path: rewrite the path of this element and of everything under it.
+  const oldString = oldPath.join(PATH_SEPARATOR);
+  const newString = newPath.join(PATH_SEPARATOR);
+  const lowerTables = new Set<string>([entity.table, ...lower]);
+  const rewrite = (type: string, path: string) => {
+    if (!lowerTables.has(type)) return path;
+    if (type === entity.table && path === oldString) return newString;
+    return path.startsWith(`${oldString}${PATH_SEPARATOR}`) ? `${newString}${path.slice(oldString.length)}` : path;
+  };
+  editTable(wb, "relation", {
+    update: {
+      where: (row) =>
+        rewrite(row.from_type ?? "", row.from_path ?? "") !== row.from_path ||
+        rewrite(row.to_type ?? "", row.to_path ?? "") !== row.to_path,
+      set: (row) => ({
+        from_path: rewrite(row.from_type ?? "", row.from_path ?? ""),
+        to_path: rewrite(row.to_type ?? "", row.to_path ?? ""),
+      }),
+    },
+  });
 }
 
 const descendants = (entity: Entity): Entity[] => [entity, ...entity.children.flatMap(descendants)];
@@ -132,45 +150,50 @@ export function deletionImpact(entity: Entity, linkCount: (leaf: Entity) => numb
   return {
     elements: all.length,
     descendants: all.length - 1,
-    links: all.filter((e) => e.level === 3).reduce((n, e) => n + linkCount(e), 0),
+    links: all.reduce((n, e) => n + linkCount(e), 0),
   };
 }
 
-/** Deletes an element, everything under it and every link that points to any of them. */
+/** Deletes an element, everything under it and every relation that points to any of them. */
 export function deleteEntity(wb: ExcelJS.Workbook, entity: Entity) {
   const all = descendants(entity);
   const gone = (table: TableName) => (row: Row) =>
-    all.some((e) => {
-      const columns = pathColumns(e.table);
-      const isRelation = TABLE_BY_NAME[table].level === undefined;
-      const applies = isRelation ? columns.every((c) => TABLE_BY_NAME[table].columns.includes(c)) : e.table === table;
-      return applies && matchPath(row, columns, namesOf(e));
-    });
+    all.some((e) => e.table === table && matchPath(row, pathColumns(e.table), namesOf(e)));
   for (const table of new Set(all.map((e) => e.table))) editTable(wb, table, { remove: gone(table) });
-  for (const relation of ["section_term", "section_field"] as const) {
-    editTable(wb, relation, { remove: gone(relation) });
-  }
+  const ids = new Set(all.map((e) => `${e.table}|${pathString(e)}`));
+  editTable(wb, "relation", {
+    remove: (row) => ids.has(`${row.from_type}|${row.from_path}`) || ids.has(`${row.to_type}|${row.to_path}`),
+  });
 }
 
-/** Makes the links between `fixed` (a section, a term or a field) and the elements of `other` equal to `targets`. */
-export function setLinks(
-  wb: ExcelJS.Workbook,
-  relation: "section_term" | "section_field",
-  fixed: Entity,
-  other: TableName,
-  targets: Entity[],
-) {
-  const fixedColumns = pathColumns(fixed.table);
-  const otherColumns = pathColumns(other);
-  const fixedPath = namesOf(fixed);
-  const ws = findSheet(wb, relation);
-  if (!ws) throw new Error(`The "${relation}" sheet is missing.`);
-  const mine = readSheet(ws).rows.filter((row) => matchPath(row, fixedColumns, fixedPath));
-  const wanted = (row: Row) => targets.some((t) => matchPath(row, otherColumns, namesOf(t)));
-  editTable(wb, relation, {
-    remove: (row) => matchPath(row, fixedColumns, fixedPath) && !wanted(row),
-    append: targets
-      .filter((t) => !mine.some((row) => matchPath(row, otherColumns, namesOf(t))))
-      .map((t) => ({ ...pathValues(fixed.table, fixedPath), ...pathValues(other, namesOf(t)) })),
+const sideOf = (e: Entity) => ({ type: e.table, path: pathString(e) });
+
+/** Adds relations from one element to others, skipping the ones that already exist (in either direction). */
+export function addRelations(wb: ExcelJS.Workbook, from: Entity, targets: Entity[]) {
+  const ws = findSheet(wb, "relation");
+  if (!ws) throw new Error('The "relation" sheet is missing.');
+  const rows = readSheet(ws).rows;
+  const a = sideOf(from);
+  const exists = (b: ReturnType<typeof sideOf>) =>
+    rows.some(
+      (r) =>
+        (r.from_type === a.type && r.from_path === a.path && r.to_type === b.type && r.to_path === b.path) ||
+        (r.to_type === a.type && r.to_path === a.path && r.from_type === b.type && r.from_path === b.path),
+    );
+  const append = targets
+    .map(sideOf)
+    .filter((b) => !exists(b))
+    .map((b) => ({ from_type: a.type, from_path: a.path, to_type: b.type, to_path: b.path, status: DEFAULT_STATUS }));
+  if (append.length) editTable(wb, "relation", { append });
+}
+
+/** Removes the relation between two elements, whichever way it was written. */
+export function removeRelation(wb: ExcelJS.Workbook, one: Entity, other: Entity) {
+  const a = sideOf(one);
+  const b = sideOf(other);
+  editTable(wb, "relation", {
+    remove: (r) =>
+      (r.from_type === a.type && r.from_path === a.path && r.to_type === b.type && r.to_path === b.path) ||
+      (r.to_type === a.type && r.to_path === a.path && r.from_type === b.type && r.from_path === b.path),
   });
 }

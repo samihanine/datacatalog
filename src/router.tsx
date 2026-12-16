@@ -4,6 +4,7 @@ import { isScopeId } from "@/catalog/schema";
 import { RootLayout } from "@/routes/root-layout";
 import { ScopePage } from "@/routes/scope-page";
 import { SearchPage } from "@/routes/search-page";
+import { SettingsPage } from "@/routes/settings-page";
 
 const rootRoute = createRootRoute({ component: RootLayout });
 
@@ -34,7 +35,13 @@ export const searchRoute = createRoute({
   component: SearchPage,
 });
 
-const routeTree = rootRoute.addChildren([indexRoute, searchRoute, scopeRoute]);
+export const settingsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "settings",
+  component: SettingsPage,
+});
+
+const routeTree = rootRoute.addChildren([indexRoute, searchRoute, settingsRoute, scopeRoute]);
 
 // Hash history keeps every view addressable even when the app is opened as a single HTML file.
 export const router = createRouter({ routeTree, history: createHashHistory(), defaultPreload: false });

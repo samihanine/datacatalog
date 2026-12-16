@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addEntity, deleteEntity, derivedColumns, setLinks, updateEntity } from "./edit";
+import { addEntity, addRelations, deleteEntity, derivedColumns, removeRelation, updateEntity } from "./edit";
 import { createWorkbook, formatWorkbook, loadWorkbook, readCatalogData, saveWorkbook } from "./excel";
 import { buildCatalog } from "./model";
 
@@ -54,16 +54,60 @@ describe("editing rows", () => {
     expect(d2.name).toBe(
       catalogOf(wb).roots.glossary.find((d) => d.children.some((c) => c.name === category.name))?.name,
     );
+  });
 
-    const moved = catalogOf(wb);
-    const section = [...moved.byKey.values()].find((e) => e.table === "section");
-    const term = [...moved.byKey.values()].find((e) => e.table === "term");
-    if (!section || !term) throw new Error("missing sample");
-    setLinks(wb, "section_term", section, "term", [term]);
+  it("keeps relations in step when elements are renamed or deleted", async () => {
+    let wb = await fresh();
+    const catalog = catalogOf(wb);
+    const section = [...catalog.byKey.values()].find(
+      (e) => e.table === "section" && (catalog.relations.get(e.key)?.length ?? 0) > 1,
+    );
+    const term = [...catalog.byKey.values()].find(
+      (e) => e.table === "term" && (catalog.relations.get(e.key) ?? []).includes(section as never),
+    );
+    if (!section || !term) throw new Error("sample relations missing");
+    const before = catalog.relations.get(section.key)?.length ?? 0;
+    expect(catalog.issues).toEqual([]);
+
+    // Renaming the report renames the path of the section in every relation.
+    const report = section.parent?.parent;
+    if (!report) throw new Error("no report");
+    updateEntity(wb, report, { report_name: "Renamed report" });
     wb = await reload(wb);
-    const next = catalogOf(wb);
-    expect([...(next.sectionTerms.get(section.key) ?? [])]).toEqual([term.key]);
+    let next = catalogOf(wb);
     expect(next.issues).toEqual([]);
+    const renamed = next.byKey.get("section:Renamed report\u241F" + section.parent?.name + "\u241F" + section.name);
+    expect(next.relations.get(renamed?.key ?? "")?.length).toBe(before);
+
+    // Renaming a term keeps its relations.
+    const termNow = [...next.byKey.values()].find((e) => e.table === "term" && e.name === term.name);
+    if (!termNow) throw new Error("term missing");
+    const termRelations = next.relations.get(termNow.key)?.length ?? 0;
+    updateEntity(wb, termNow, { term_name: "Renamed term" });
+    wb = await reload(wb);
+    next = catalogOf(wb);
+    expect(next.issues).toEqual([]);
+    const renamedTerm = [...next.byKey.values()].find((e) => e.name === "Renamed term");
+    expect(next.relations.get(renamedTerm?.key ?? "")?.length).toBe(termRelations);
+
+    // Adding, removing and deleting.
+    if (!renamedTerm || !renamed) throw new Error("missing");
+    const other = [...next.byKey.values()].find((e) => e.table === "field");
+    if (!other) throw new Error("no field");
+    addRelations(wb, renamedTerm, [other]);
+    addRelations(wb, other, [renamedTerm]); // already there the other way round: no duplicate
+    wb = await reload(wb);
+    next = catalogOf(wb);
+    expect(next.relations.get(renamedTerm.key)?.length).toBe(termRelations + 1);
+    const o = next.byKey.get(other.key);
+    const t = next.byKey.get(renamedTerm.key);
+    if (!o || !t) throw new Error("missing");
+    removeRelation(wb, t, o);
+    deleteEntity(wb, o);
+    wb = await reload(wb);
+    next = catalogOf(wb);
+    expect(next.issues).toEqual([]);
+    expect(next.relations.get(renamedTerm.key)?.length).toBe(termRelations);
   });
 
   it("allows the same name under different parents and keeps them apart", async () => {

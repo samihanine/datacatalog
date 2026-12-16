@@ -1,6 +1,7 @@
 import { BoldIcon, HeadingIcon, ImageIcon, ItalicIcon, LinkIcon, XIcon } from "lucide-react";
 import { type KeyboardEvent, useRef, useState } from "react";
 import { COLOR_PALETTE, isHexColor } from "@/catalog/fields";
+import { DEFAULT_STATUS, STATUSES } from "@/catalog/schema";
 import { cn } from "@/lib/utils";
 import { Markdown } from "../markdown";
 
@@ -266,5 +267,19 @@ export function MarkdownInput({ value, onChange }: { value: string; onChange: (v
         />
       )}
     </div>
+  );
+}
+
+/** The usual statuses, plus the current value if the file holds another one. */
+export function StatusSelect({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const options = STATUSES.includes(value) || !value ? STATUSES : [...STATUSES, value];
+  return (
+    <select value={value || DEFAULT_STATUS} onChange={(event) => onChange(event.target.value)} className={inputClass}>
+      {options.map((status) => (
+        <option key={status} value={status}>
+          {status}
+        </option>
+      ))}
+    </select>
   );
 }

@@ -43,30 +43,40 @@ write and reads the file again instead.
 
 ## 3. Excel schema
 
-| Scope      | Level 1                            | Level 2                  | Level 3                             |
-| ---------- | ---------------------------------- | ------------------------ | ----------------------------------- |
-| Glossary   | `domain` (+ hexa_color_code)       | `category` (domain_name) | `term` (domain_name, category_name) |
-| Usage      | `report` (+ hexa_color_code, url)  | `page` (report_name)     | `section` (page_name, position)     |
-| Dictionary | `dataset` (+ hexa_color_code, url) | `table` (dataset_name)   | `field` (table_name, formula)       |
+| Scope      | Level 1                            | Level 2                   | Level 3                                      |
+| ---------- | ---------------------------------- | ------------------------- | -------------------------------------------- |
+| Glossary   | `domain` (+ hexa_color_code)       | `category` (domain_name)  | `term` (domain_name, category_name)          |
+| Usage      | `report` (+ hexa_color_code, url)  | `page` (report_name, url) | `section` (report_name, page_name, position) |
+| Dictionary | `dataset` (+ hexa_color_code, url) | `table` (dataset_name)    | `field` (dataset_name, table_name, formula)  |
 
 Every entity sheet has `<sheet>_name`, `summary` (one or two short sentences, plain text) and `description`
-(Markdown). `term` and `field` also have `fr_synonyms`, `en_synonyms` and `examples`. Two relation sheets link the
-scopes: `section_term` (section_name, term_name) and `section_field` (section_name, field_name).
+(Markdown). `term` and `field` also have `fr_synonyms`, `en_synonyms` and `examples`.
 
-| Column                       | Format                                                                                                   |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `url`                        | A public link starting with `http://` or `https://`                                                      |
-| `position`                   | `x,y,w,h`, for example `0,200,1000,400`. Drawn as a **Preview** (the section on its page) on the section |
-| `fr_synonyms`, `en_synonyms` | `word1, word2, ...`                                                                                      |
-| `examples`                   | Separated by `;` or a line break, so one example may contain commas                                      |
-| `hexa_color_code`            | `#RRGGBB`                                                                                                |
+**Every sheet ends with four more columns**: `authors` (`Last First, Last First`, empty by default), `status`
+(`draft` by default, then `to be validated`, `validated`, `deprecated`; a dropdown), `comment` (free text) and `links`
+(urls separated by commas). They are shown and edited on the **Details** tab of each element.
+
+**Relations.** The `relation` sheet links two elements, even from different hierarchies: `from_type`, `from_path`,
+`to_type`, `to_path` (the type is the sheet name, `term`, `section`…, and the path lists the names from level 1,
+separated by `>`, for example `Sales > Revenue > ARR`). Relations connect elements, they never define a hierarchy.
+They show on the **Relations** tab of both elements.
+
+| Column                       | Format                                                                                  |
+| ---------------------------- | --------------------------------------------------------------------------------------- |
+| `url`                        | A public link starting with `http://` or `https://`                                     |
+| `position`                   | `x,y,w,h`, for example `0,200,1000,400`. Used by the section **Preview** (see Settings) |
+| `fr_synonyms`, `en_synonyms` | `word1, word2, ...`                                                                     |
+| `examples`                   | Separated by `;` or a line break, so one example may contain commas                     |
+| `hexa_color_code`            | `#RRGGBB`                                                                               |
 
 `description` supports Markdown: headings, **bold**, _italic_, lists, tables, links and images
 (`![alt](https://public-url/image.png)`). A broken image URL shows its alt text instead.
 
-Names must be unique within a sheet. Field names are global, so prefix them with their table
-(`crm.account.segment`), as the sample data does. Problems such as a duplicate name, a bad url or position, or a link
-to a missing row are listed behind the warning button in the header.
+Names only have to be unique under the same parent: two tables can both have a `Sales` field if they are not in the
+same dataset. That is why a level-3 sheet repeats its level-1 name (`dataset_name` in `field`, `report_name` in
+`section`, `domain_name` in `term`). Older files without those columns still work while the name is unique. Problems
+such as a duplicate name, a bad url or position, or a relation to a missing element are listed behind the warning
+button in the header.
 
 ## 3b. Search
 
@@ -77,37 +87,47 @@ match, ignoring case and accents. `⌘K` / `Ctrl+K` opens a quick search from an
 ## 3c. Element page
 
 An element opens as a header (name, type, summary) followed by tabs. **Overview** is always there: the **Description**
-card first, then, for a section, a **Preview** (the section drawn on its page, from `position`), then the formula and
-the examples. The other tabs: **Synonyms** (terms and fields: an English card and a French card), the children of
-levels 1 and 2 and, for level 3 only, one tab per kind of link (**Glossary**, **Usage**, **Dictionary**, whichever are
-not the element's own scope). Opening a scope selects its first element.
+card first, then, for a section and when the preview is on in Settings, a **Preview**, then the formula and the
+examples. The other tabs: **Descendants** (levels 1 and 2), **Synonyms** (terms and fields: an English card and a
+French card), **Relations** (the element's direct relations) and **Details** (authors, status, comment and links, one
+card each). Opening a scope selects its first element.
 
 The level sidebar (light grey) starts with a filter box that finds elements of the scope by name (parents shown in grey). Below it is a tree: all level-1 items are always listed, and only the selected one shows its children (and the selected child its own), with a left guide line and a light background on the selected leaf.
 
 ## 3d. Editor mode
 
-The **Editor** switch in the header (remembered by the browser) adds buttons to every screen:
+The **Editor** switch (in Settings, remembered by the browser) adds buttons to every screen:
 
 - **+ Add …** rows in the sidebar, and **Add** on the children list, open a dialog with only the required fields (the
   name, the parent already chosen from where you are, and the color for a first-level element). _Add details_ reveals
-  the rest.
+  the rest (status starts at `draft`).
 - A pencil in the header of an element edits its name, parent, summary, URL and color. Each card has its own pencil:
   description (markdown with a toolbar and preview), formula, examples and synonyms (chips), position (four numbers),
-  and the links to terms, fields or sections (a checklist).
+  authors, status, comment and links (Details tab). The **Relations** tab has _Add relation_: pick a type of element,
+  search by name, tick the ones to relate.
 - The trash deletes an element after showing what goes with it (children, links).
-- Every dialog has a button that writes the Excel file straight away. Renaming also renames the references to the
-  element (children, links); a term's `domain_name` follows its category.
+- Every dialog has a button that writes the Excel file straight away. Renaming also rewrites the path stored in its
+  descendants and in the relations that point to it.
 - If the file was changed in Excel in the meantime, nothing is written, the latest version is loaded and you redo the
   change. For uploads and the demo (no write access) changes stay in memory: use _Download a copy_.
 
 The header tabs also remember where you were in each scope.
+
+## 3e. Settings
+
+The gear in the header opens **Settings**: the editor switch, the Excel file (reload, download a copy, open another
+file, close), the theme, and the **section preview**. The preview is off by default; when on, a section shows a
+**Preview** card with an iframe of the section's own size (shrunk to fit the card):
+`<preview server>/iframe/powerbi?report=<id>&page=<id>&x=&y=&w=&h=`. The server defaults to `http://localhost:3300` and
+can be changed. The report id comes from the report `url` (`…/reports/<report id>`) and the page id from the page `url`
+(`…/reports/<report id>/<page id>`).
 
 ## 4. Repo structure
 
 ```
 src/
   catalog/
-    schema.ts            The 11 sheets, their columns, scopes and levels
+    schema.ts            The 10 sheets, their columns, scopes and levels
     excel.ts             Read, create, repair and format the workbook (ExcelJS)
     model.ts             Builds the tree and the cross-scope links (term ↔ section ↔ field)
     catalog-context.tsx  Open, remember, poll and write the file
@@ -115,6 +135,6 @@ src/
     search.ts            Ranked search across all entities
     sample-data.ts       Sample sales and finance catalog
   routes/                Root layout and the scope page (TanStack Router, hash history)
-  components/catalog/    Header, navigation columns, detail view, linked items, search, start screen
+  components/catalog/    Header, navigation columns, detail view, relations, search, start screen
   components/ui/         shadcn/ui components
 ```

@@ -3,8 +3,10 @@ import { SAMPLE_DATA } from "./sample-data";
 import {
   COLOR_COLUMN,
   COLORED_COLUMNS,
+  ENTITY_TABLES,
   nameColumn,
   referencedTable,
+  STATUSES,
   TABLE_BY_NAME,
   TABLES,
   type TableDef,
@@ -138,7 +140,24 @@ export function analyzeWorkbook(wb: ExcelJS.Workbook): StructureReport {
   return { isEmpty, missingSheets, missingColumns, needsSetup: missingSheets.length + missingColumns.length > 0 };
 }
 
-const COLUMN_WIDTHS: Record<string, number> = { summary: 48, description: 72, [COLOR_COLUMN]: 18 };
+/** Columns whose cells take one of a fixed list of values. */
+const LITERAL_LISTS: Record<string, string[]> = {
+  status: STATUSES,
+  from_type: ENTITY_TABLES.map((t) => t.name),
+  to_type: ENTITY_TABLES.map((t) => t.name),
+};
+
+const COLUMN_WIDTHS: Record<string, number> = {
+  summary: 48,
+  description: 72,
+  [COLOR_COLUMN]: 18,
+  authors: 28,
+  status: 16,
+  comment: 40,
+  links: 40,
+  from_path: 44,
+  to_path: 44,
+};
 
 /**
  * Declares the sheet's data as one Excel table in A1, covering every row up to `lastRow`.
@@ -373,17 +392,26 @@ export function formatWorkbook(wb: ExcelJS.Workbook): boolean {
         if (styleCell(cell, fill, font)) changed = true;
       }
 
-      // Dropdown lists on reference columns.
-      const target = referencedTable(header);
-      if (!target || target === def.name) return;
-      const targetSheet = findSheet(wb, target);
-      if (!targetSheet) return;
-      const targetIndex = readSheet(targetSheet).headers.indexOf(nameColumn(target));
-      if (targetIndex < 0) return;
-      const letter = columnLetter(targetIndex + 1);
-      const formula = `'${targetSheet.name}'!$${letter}$2:$${letter}$${VALIDATION_ROWS}`;
+      // Dropdown lists: fixed values for status and relation types, the other sheet's names for references.
       const ownLetter = columnLetter(col);
       const address = `${ownLetter}2:${ownLetter}${VALIDATION_ROWS}`;
+      const literal = LITERAL_LISTS[header];
+      const target = referencedTable(header);
+      let formula: string | undefined;
+      let message = "";
+      if (literal) {
+        formula = `"${literal.join(",")}"`;
+        message = `Pick one of: ${literal.join(", ")}.`;
+      } else if (target && target !== def.name) {
+        const targetSheet = findSheet(wb, target);
+        const targetIndex = targetSheet ? readSheet(targetSheet).headers.indexOf(nameColumn(target)) : -1;
+        if (targetSheet && targetIndex >= 0) {
+          const letter = columnLetter(targetIndex + 1);
+          formula = `'${targetSheet.name}'!$${letter}$2:$${letter}$${VALIDATION_ROWS}`;
+          message = `Pick a value from the ${target} sheet.`;
+        }
+      }
+      if (!formula) return;
       const model = validations(ws).model;
       const existing = model[`${ownLetter}2`] ?? model[address];
       if (existing?.type === "list" && existing.formulae?.[0]?.replace(/^=/, "") === formula) return;
@@ -399,7 +427,7 @@ export function formatWorkbook(wb: ExcelJS.Workbook): boolean {
         showErrorMessage: true,
         errorStyle: "warning",
         errorTitle: "Unknown value",
-        error: `Pick a value from the ${target} sheet.`,
+        error: message,
       });
       changed = true;
     });
