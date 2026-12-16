@@ -87,7 +87,7 @@ match, ignoring case and accents. `⌘K` / `Ctrl+K` opens a quick search from an
 ## 3c. Element page
 
 An element opens as a header (name, type, summary) followed by tabs. **Overview** is always there: the **Description**
-card first, then, for a section and when the preview is on in Settings, a **Preview**, then the formula and the
+card first, then, for a page or a section and when the preview is on in Settings, a **Preview**, then the formula and the
 examples. The other tabs: **Descendants** (levels 1 and 2), **Synonyms** (terms and fields: an English card and a
 French card), **Relations** (the element's direct relations) and **Details** (authors, status, comment and links, one
 card each). Opening a scope selects its first element.
@@ -118,7 +118,7 @@ The header tabs also remember where you were in each scope.
 The gear in the header opens **Settings**: the editor switch, the Excel file (reload, download a copy, open another
 file, close), the theme, and the **section preview**. The preview is off by default; when on, a section shows a
 **Preview** card with an iframe of the section's own size (shrunk to fit the card):
-`<preview server>/iframe/powerbi?report=<id>&page=<id>&x=&y=&w=&h=`. The server defaults to `http://localhost:3300` and
+`<preview server>/iframe/powerbi?report=<id>&page=<id>&x=&y=&w=&h=`. A page uses the same url without `x,y,w,h` (the whole page, shown at 1280×720). The server defaults to `http://localhost:3300` and
 can be changed. The report id comes from the report `url` (`…/reports/<report id>`) and the page id from the page `url`
 (`…/reports/<report id>/<page id>`).
 

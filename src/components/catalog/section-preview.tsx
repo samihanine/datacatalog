@@ -5,26 +5,23 @@ import { useSettings } from "@/catalog/settings";
 import { Panel } from "./panel";
 
 /** Power BI ids live in the urls: .../reports/<report id> on the report, .../reports/<report id>/<page id> on the page. */
-export function powerBiIds(section: Entity): { report?: string; page?: string } {
-  const page = section.parent;
+export function powerBiIds(element: Entity): { report?: string; page?: string } {
+  const page = element.table === "page" ? element : element.parent;
   const report = page?.parent;
   const report_ = /\/reports\/([^/?#]+)/.exec(report?.url ?? "")?.[1];
   const page_ = /\/reports\/[^/?#]+\/([^/?#]+)/.exec(page?.url ?? "")?.[1];
   return { report: report_, page: page_ };
 }
 
-export function previewSrc(base: string, section: Entity): string | undefined {
-  const { report, page } = powerBiIds(section);
-  const p = section.position;
-  if (!report || !page || !p) return undefined;
-  const query = new URLSearchParams({
-    report,
-    page,
-    x: String(p.x),
-    y: String(p.y),
-    w: String(p.w),
-    h: String(p.h),
-  });
+/** A section is cropped with x,y,w,h; a page has no such arguments and shows the whole page. */
+export function previewSrc(base: string, element: Entity): string | undefined {
+  const { report, page } = powerBiIds(element);
+  const p = element.position;
+  if (!report || !page || (element.table === "section" && !p)) return undefined;
+  const query = new URLSearchParams({ report, page });
+  if (element.table === "section" && p) {
+    for (const [key, value] of Object.entries(p)) query.set(key, String(value));
+  }
   return `${base.replace(/\/+$/, "")}/iframe/powerbi?${query}`;
 }
 
@@ -60,7 +57,9 @@ function ScaledFrame({ src, width, height, title }: { src: string; width: number
 /** The section as it looks in Power BI, from the preview server. Only when the preview is switched on in Settings. */
 export function SectionPreview({ section, action }: { section: Entity; action?: ReactNode }) {
   const { previewUrl } = useSettings();
-  const position = section.position;
+  const isPage = section.table === "page";
+  // A page has no size of its own: use the usual 16:9 Power BI canvas.
+  const position = isPage ? { x: 0, y: 0, w: 1280, h: 720 } : section.position;
   const src = previewSrc(previewUrl, section);
   return (
     <Panel title="Preview" icon={<LayoutTemplateIcon />} action={action}>

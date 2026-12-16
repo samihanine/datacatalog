@@ -117,11 +117,15 @@ export function FormulaBlock({ entity }: { entity: Entity }) {
 /** The "Preview" card of a section, shown only when the preview is switched on in Settings. */
 export function PreviewBlock({ entity }: { entity: Entity }) {
   const { preview } = useSettings();
-  if (!preview || entity.table !== "section") return null;
+  if (!preview || (entity.table !== "section" && entity.table !== "page")) return null;
   return (
     <SectionPreview
       section={entity}
-      action={<EditButton entity={entity} columns={["position"]} label="Edit position" />}
+      action={
+        entity.table === "section" ? (
+          <EditButton entity={entity} columns={["position"]} label="Edit position" />
+        ) : undefined
+      }
     />
   );
 }
