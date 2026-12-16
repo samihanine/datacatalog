@@ -53,13 +53,13 @@ Every entity sheet has `<sheet>_name`, `summary` (one or two short sentences, pl
 (Markdown). `term` and `field` also have `fr_synonyms`, `en_synonyms` and `examples`. Two relation sheets link the
 scopes: `section_term` (section_name, term_name) and `section_field` (section_name, field_name).
 
-| Column                       | Format                                                                                   |
-| ---------------------------- | ---------------------------------------------------------------------------------------- |
-| `url`                        | A public link starting with `http://` or `https://`                                      |
-| `position`                   | `x,y,w,h`, for example `0,200,1000,400`. Drawn as a page layout on the page and sections |
-| `fr_synonyms`, `en_synonyms` | `word1, word2, ...`                                                                      |
-| `examples`                   | Separated by `;` or a line break, so one example may contain commas                      |
-| `hexa_color_code`            | `#RRGGBB`                                                                                |
+| Column                       | Format                                                                                                   |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `url`                        | A public link starting with `http://` or `https://`                                                      |
+| `position`                   | `x,y,w,h`, for example `0,200,1000,400`. Drawn as a **Preview** (the section on its page) on the section |
+| `fr_synonyms`, `en_synonyms` | `word1, word2, ...`                                                                                      |
+| `examples`                   | Separated by `;` or a line break, so one example may contain commas                                      |
+| `hexa_color_code`            | `#RRGGBB`                                                                                                |
 
 `description` supports Markdown: headings, **bold**, _italic_, lists, tables, links and images
 (`![alt](https://public-url/image.png)`). A broken image URL shows its alt text instead.
@@ -76,11 +76,11 @@ match, ignoring case and accents. `⌘K` / `Ctrl+K` opens a quick search from an
 
 ## 3c. Element page
 
-An element opens as a header (name, type, summary, synonyms) followed by tabs. **Overview** is always there (formula,
-description, examples). The other tabs only appear when the element has something for them: **Layout** (pages and
-sections with a `position`), **Synonyms** (terms and fields: an English card and a French card), the children of levels 1 and 2 and, for level 3 only, one tab per kind of link (**Glossary**, **Usage**,
-**Dictionary**, whichever are not the element's own scope). With nothing selected, the first level is shown as a
-plain centered list.
+An element opens as a header (name, type, summary) followed by tabs. **Overview** is always there: the **Description**
+card first, then, for a section, a **Preview** (the section drawn on its page, from `position`), then the formula and
+the examples. The other tabs: **Synonyms** (terms and fields: an English card and a French card), the children of
+levels 1 and 2 and, for level 3 only, one tab per kind of link (**Glossary**, **Usage**, **Dictionary**, whichever are
+not the element's own scope). Opening a scope selects its first element.
 
 The level sidebar (light grey) starts with a filter box that finds elements of the scope by name (parents shown in grey). Below it is a tree: all level-1 items are always listed, and only the selected one shows its children (and the selected child its own), with a left guide line and a light background on the selected leaf.
 

@@ -6,11 +6,14 @@ export function Panel({
   title,
   icon,
   action,
+  tight,
   children,
 }: {
   title?: ReactNode;
   icon?: ReactNode;
   action?: ReactNode;
+  /** Less room between the title and the content. */
+  tight?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -19,7 +22,8 @@ export function Panel({
       {title && (
         <h2
           className={cn(
-            "text-muted-foreground mb-3 flex items-center gap-2 text-xs font-medium tracking-wide uppercase [&_svg]:size-3.5",
+            "text-muted-foreground flex items-center gap-2 text-xs font-medium tracking-wide uppercase [&_svg]:size-3.5",
+            tight ? "mb-1.5" : "mb-3",
             action && "pr-8",
           )}
         >

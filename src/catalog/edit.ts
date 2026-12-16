@@ -63,6 +63,11 @@ export function addEntity(wb: ExcelJS.Workbook, table: TableName, values: Row) {
   editTable(wb, table, { append: [values] });
 }
 
+/** Appends many rows to a table in one pass. */
+export function addEntities(wb: ExcelJS.Workbook, table: TableName, rows: Row[]) {
+  if (rows.length) editTable(wb, table, { append: rows });
+}
+
 /**
  * Updates an element. Renaming it also renames every reference to it (children, links),
  * and moving a category or a table under another parent keeps its children's level-1 column in step.

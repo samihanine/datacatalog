@@ -103,24 +103,29 @@ export function FormulaBlock({ entity }: { entity: Entity }) {
   );
 }
 
-/** Where a page or a section sits on its report page. */
-export function LayoutBlock({ entity }: { entity: Entity }) {
-  if (entity.table === "page") return <PageLayout page={entity} />;
-  if (entity.table === "section" && entity.parent) {
+/** A section drawn where it sits on its page, under the title "Preview". */
+export function PreviewBlock({ entity }: { entity: Entity }) {
+  const { editor } = useCatalog();
+  if (entity.table !== "section" || !entity.parent) return null;
+  const action = <EditButton entity={entity} columns={["position"]} label="Edit position" />;
+  if (!entity.position) {
+    if (!editor) return null;
     return (
-      <PageLayout
-        page={entity.parent}
-        highlight={entity}
-        action={<EditButton entity={entity} columns={["position"]} label="Edit position" />}
-      />
+      <Panel title="Preview" action={action}>
+        <p className="text-muted-foreground text-sm">No position yet.</p>
+      </Panel>
     );
   }
-  return null;
+  return <PageLayout page={entity.parent} highlight={entity} action={action} />;
 }
 
 export function DescriptionBlock({ entity }: { entity: Entity }) {
   return (
-    <Panel action={<EditButton entity={entity} columns={["description"]} label="Edit description" />}>
+    <Panel
+      tight
+      title="Description"
+      action={<EditButton entity={entity} columns={["description"]} label="Edit description" />}
+    >
       {entity.description ? (
         <Markdown>{entity.description}</Markdown>
       ) : (

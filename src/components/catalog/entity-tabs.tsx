@@ -9,7 +9,7 @@ import {
   EntityHeader,
   ExamplesBlock,
   FormulaBlock,
-  LayoutBlock,
+  PreviewBlock,
 } from "./entity-detail";
 import { LinkedPanel, otherScopes } from "./related-panels";
 import { SynonymCards } from "./synonym-cards";
@@ -21,23 +21,17 @@ interface Tab {
 }
 
 /**
- * Detail of an entity: a header, then tabs. Overview always comes first; Layout, Children, Synonyms and the links to
+ * Detail of an entity: a header, then tabs. Overview always comes first; Children, Synonyms and the links to
  * the other scopes only appear when the entity has something to show for them.
  */
 export function EntityTabs({ catalog, entity }: { catalog: Catalog; entity: Entity }) {
   const related = useMemo(() => relatedLeaves(catalog, entity), [catalog, entity]);
   const scope = scopeOf(entity);
-  const hasLayout =
-    entity.table === "page"
-      ? entity.children.some((section) => section.position)
-      : entity.table === "section" && Boolean(entity.position);
-
   // Synonyms exist for terms and fields only; those always get the tab so a missing column is easy to spot.
   const hasSynonyms = entity.table === "term" || entity.table === "field";
 
   const tabs: Tab[] = [
     { id: "overview", label: "Overview" },
-    ...(hasLayout ? [{ id: "layout", label: "Layout" }] : []),
     ...(entity.level < 3
       ? [
           {
@@ -103,12 +97,12 @@ export function EntityTabs({ catalog, entity }: { catalog: Catalog; entity: Enti
       >
         {current === "overview" && (
           <>
-            <FormulaBlock entity={entity} />
             <DescriptionBlock entity={entity} />
+            <PreviewBlock entity={entity} />
+            <FormulaBlock entity={entity} />
             <ExamplesBlock entity={entity} />
           </>
         )}
-        {current === "layout" && <LayoutBlock entity={entity} />}
         {current === "children" && <ChildrenBlock entity={entity} />}
         {current.startsWith("linked-") &&
           otherScopes(entity)
