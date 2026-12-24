@@ -41,11 +41,13 @@ export function ScopePage() {
       <LevelSidebar key={scope.id} scope={scope} roots={top} chain={chain} />
 
       <main className="min-w-0 flex-1 scrollbar-thin p-5 lg:overflow-y-auto">
-        {selected ? (
-          <EntityTabs catalog={catalog} entity={selected} />
-        ) : (
-          <ScopeOverview catalog={catalog} scope={scope} />
-        )}
+        <div className="mx-auto max-w-7xl">
+          {selected ? (
+            <EntityTabs catalog={catalog} entity={selected} />
+          ) : (
+            <ScopeOverview catalog={catalog} scope={scope} />
+          )}
+        </div>
       </main>
     </div>
   );

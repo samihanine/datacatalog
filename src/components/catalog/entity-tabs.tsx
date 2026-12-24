@@ -96,9 +96,9 @@ export function EntityTabs({ catalog, entity }: { catalog: Catalog; entity: Enti
       >
         {current === "overview" && (
           <>
-            <PreviewBlock entity={entity} />
             <DescriptionBlock entity={entity} />
             <BusinessRulesBlock entity={entity} />
+            <PreviewBlock entity={entity} />
             <ReportsBlock entity={entity} />
             <TextsBlock entity={entity} />
             <FiltersBlock entity={entity} />

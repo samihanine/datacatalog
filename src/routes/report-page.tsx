@@ -215,9 +215,6 @@ function VisualPanel(props: {
           </span>
         )}
       </div>
-      {link && pageId && read && (
-        <VisualEmbed url={linkUrl({ ...link, page: pageId, visual: visual.id })} size={read.size} />
-      )}
       {described.map((entity) => (
         <Sheet key={entity.key} entity={entity} />
       ))}
@@ -225,6 +222,11 @@ function VisualPanel(props: {
         <p className="bg-muted/60 text-muted-foreground rounded-lg p-3 text-sm">
           This visual is not described in the catalog yet.
         </p>
+      )}
+      {link && pageId && read && (
+        <section className="bg-card rounded-xl border p-3">
+          <VisualEmbed url={linkUrl({ ...link, page: pageId, visual: visual.id })} size={read.size} />
+        </section>
       )}
       <Card title="Fields" items={[...fields.values()]} />
       <Card title="Relations" items={[...related.values()]} />

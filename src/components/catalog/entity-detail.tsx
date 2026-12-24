@@ -9,6 +9,7 @@ import {
   FlagIcon,
   FolderIcon,
   FunctionSquareIcon,
+  ImageIcon,
   LightbulbIcon,
   LinkIcon,
   MessageSquareIcon,
@@ -161,9 +162,17 @@ export function PreviewBlock({ entity }: { entity: Entity }) {
   const filters = pathOf(entity)[0]?.row.filters ?? "";
   // A page and a visual are live; a section is a picture, with the numbered frames of its slide.
   if (entity.url && entity.table === "page" && link?.page)
-    return <PageEmbed key={entity.key} url={entity.url} filters={filters} />;
+    return (
+      <Panel title="Power BI" icon={<ImageIcon />}>
+        <PageEmbed key={entity.key} url={entity.url} filters={filters} />
+      </Panel>
+    );
   if (entity.url && entity.table === "visual" && link?.page && link.visual)
-    return <VisualEmbed key={entity.key} url={entity.url} filters={filters} />;
+    return (
+      <Panel title="Power BI" icon={<ImageIcon />}>
+        <VisualEmbed key={entity.key} url={entity.url} filters={filters} />
+      </Panel>
+    );
   if (entity.table !== "section") return null;
   return <PowerBiPreview key={entity.key} entity={entity} />;
 }
