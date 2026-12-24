@@ -18,6 +18,7 @@
         "motion": "^15.0.2",
         "playwright-core": "1.66.1",
         "powerbi-client": "2.26.0",
+        "powerbi-report-authoring": "3.0.0",
         "pptxgenjs": "4.0.1",
         "react": "^19.3.1",
         "react-dom": "^19.3.1",
@@ -980,6 +981,8 @@
 
     "powerbi-models": ["powerbi-models@2.2.0", "", {}, "sha512-L8HcBLQQP1+y1382jnf6RoC6OtOB25TCdDpEkLTXeg4d2Uku8cUUVG0b8JyZ3j5yATohFBuj8oWstkQoCJJvoA=="],
 
+    "powerbi-report-authoring": ["powerbi-report-authoring@3.0.0", "", { "dependencies": { "http-post-message": "^0.2", "powerbi-client": "^2.13", "powerbi-models": "^2.0.1" } }, "sha512-vSAhcicbxTtVkHFfBAfd+Msju0Roclr2bvIiy8NnhiLXyG0iUeYsGNmWmGW0nXrGlDMAMJgQTUEi1rNHDv8K0w=="],
+
     "powerbi-router": ["powerbi-router@0.1.5", "", { "dependencies": { "es6-promise": "^3.2.1", "route-recognizer": "^0.1.11" } }, "sha512-DFJCKxwh/DqMZXtHSo6xZl87mbRviZGn4P7Oi2rT0L4HMI4AjnWIrwg0JCSM7ymBzYnNe5UmrsCaf2Upur5RQA=="],
 
     "powershell-utils": ["powershell-utils@0.2.1", "", {}, "sha512-C+y9x90UElAddDZmV4qOx9W53B61PO7cIqWz2dQsWlwswuq4mr8NEwytdGKboYbQlGZ3awrkTeNvcZiZNHnQ8A=="],
@@ -1293,6 +1296,8 @@
     "onetime/mimic-fn": ["mimic-fn@2.1.0", "", {}, "sha512-OqbOk5oEQeAZ8WXWydlu9HJjz9WVdEIvamMCcXmuqUYjTknH/sqsWvhQ3vgwKFRR1HpjvNBKQ37nbJgYzGqGcg=="],
 
     "parse-entities/@types/unist": ["@types/unist@2.0.11", "", {}, "sha512-CmBKiL6NNo/OqgmMn95Fk9Whlp2mtvIv+KNpQKN2F4SjvrEesubTRWGYSg+BnWZOnlCaSTU1sMpsBOzgbYhnsA=="],
+
+    "powerbi-report-authoring/http-post-message": ["http-post-message@0.2.5", "", { "dependencies": { "es6-promise": "^3.2.1" } }, "sha512-3UHhrp/DAq7BcIPVlp1J7cz1L5dA+JMJDhM5gLKCYyAdKWac5anwJk68EXFO9f+eTVM3VRp2bA3Z/dZSslfKHA=="],
 
     "pptxgenjs/@types/node": ["@types/node@22.20.8", "", { "dependencies": { "undici-types": "~6.21.0" } }, "sha512-HIbu2jGjtyPQptTmB/D/rtGXwdz5ZRxQ9AkMJCT/t7jNNg/+91X+pOBGV9/PC1Qt78QXrnptUfkssoDQyWgsAA=="],
 

@@ -2,6 +2,7 @@ import type { Found, FoundDataset, FoundReport } from "@shared/import";
 import { datasetUrl, linkUrl, parseDatasetLink, parseLink } from "@shared/links";
 import { checkReport, draftRows } from "./check";
 import type { Row } from "./excel";
+import { fieldRows } from "./field-relations";
 import { COLOR_PALETTE } from "./fields";
 import type { Catalog, Entity } from "./model";
 import {
@@ -58,6 +59,8 @@ function reportRows(catalog: Catalog, found: FoundReport, known: Entity | undefi
   );
   const all = new Set(pages.flatMap((page) => [page.id, ...page.visuals.map((visual) => visual.id)]));
   const rows: Rows = draftRows(report, found.link, pages, all);
+  const relations = fieldRows(catalog, report, found, rows).rows;
+  if (relations.length) rows.relation = relations;
   if (known) return rows;
   const url = linkUrl({ ...found.link, page: undefined, visual: undefined });
   return { report: [draft({ report_name: report.name, url, [COLOR_COLUMN]: freeColor(catalog, "usage") })], ...rows };

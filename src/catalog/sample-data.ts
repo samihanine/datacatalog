@@ -721,6 +721,18 @@ const relations: Row[] = [
     from_path: sectionPath(row.section_name ?? ""),
     ...dataSide(row.name ?? ""),
   })),
+  // The measure that carries a term.
+  { from_type: "term", from_path: termPath("Net sales"), ...dataSide("commerce.order.net_amount") },
+  // As read from Power BI: what each field is used for.
+  ...[
+    ["Overview", "Sales trend", "Trend chart", "commerce.order.ordered_at", "axis"],
+    ["Overview", "Sales trend", "Growth bars", "commerce.order.net_amount", "value"],
+  ].map(([page, section, visual, field = "", role]) => ({
+    from_type: "visual",
+    from_path: ["Sales Performance", page, section, visual].join(" > "),
+    ...dataSide(field),
+    role,
+  })),
 ];
 
 const STATUS_BY_TABLE: Partial<Record<TableName, string>> = {

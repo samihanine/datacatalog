@@ -208,7 +208,8 @@ const BASE_TABLES: TableDef[] = [
   {
     // Links two elements, possibly of different hierarchies. It never defines a hierarchy.
     name: "relation",
-    columns: ["from_type", "from_path", "to_type", "to_path"],
+    // `role`: what a field is used for in a visual, a page or a report ("axis", "filter"…).
+    columns: ["from_type", "from_path", "to_type", "to_path", "role"],
   },
   {
     // Pictures added from the app, in base64: a cell holds 32,767 characters at most, so a picture takes several rows.

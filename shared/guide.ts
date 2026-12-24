@@ -3,6 +3,7 @@
  * One section is one slide; one visual is one number and one frame.
  */
 
+import type { FieldUse } from "./fields";
 import { parseLink } from "./links";
 
 export type VisualType = "important" | "default" | "danger";
@@ -157,7 +158,35 @@ export interface PageStructure {
   id: string;
   name: string;
   hidden: boolean;
-  visuals: { id: string; title: string; type: string; hidden: boolean }[];
+  /** The fields of its Filters pane. */
+  filters?: FieldUse[];
+  visuals: { id: string; title: string; type: string; hidden: boolean; fields?: FieldUse[] }[];
+}
+/** What Power BI publishes of a report. */
+export interface ReportStructure {
+  pages: PageStructure[];
+  /** The fields of the Filters pane shown on every page. */
+  filters?: FieldUse[];
+}
+
+const KIND_NAMES: Record<string, string> = {
+  tableEx: "Table",
+  pivotTable: "Matrix",
+  cardVisual: "Card",
+  multiRowCard: "Card",
+  advancedSlicerVisual: "Slicer",
+  listSlicer: "Slicer",
+  textSlicer: "Slicer",
+  kpi: "KPI",
+};
+
+/** What a visual is, from Power BI's name of its type: "lineChart" → "Line chart". */
+export function visualKind(type: string): string {
+  if (KIND_NAMES[type]) return KIND_NAMES[type];
+  // One from the store is named after its author and an identifier.
+  if (!/^[a-z]+$/i.test(type)) return "Custom visual";
+  const words = type.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 /** Kinds of visuals that only decorate or navigate: neither explained in a guide nor shown live. */

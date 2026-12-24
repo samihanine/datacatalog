@@ -92,7 +92,12 @@ comes from: `manual` by default, or `ai_generated`). The last two are dropdowns 
 **Relations.** The `relation` sheet links two elements, even from different hierarchies: `from_type`, `from_path`,
 `to_type`, `to_path` (the type is the sheet name, `term`, `section`…, and the path lists the names from level 1,
 separated by `>`, for example `Sales > Revenue > ARR`). Relations connect elements, they never define a hierarchy.
-They show on the **Relations** tab of both elements.
+They show on the **Relations** tab of both elements. `role` says what a column or a measure is used for in a visual, a
+page or a report: `value`, `column`, `row`, `axis`, `legend`, `tooltip`, `slicer` or `filter`, several separated by commas.
+These relations are read from Power BI when a report is added by its address or checked (_Check against Power BI_), as
+long as its semantic model is in the dictionary. A page and a report are related to the fields of their Filters pane.
+The name a visual gives to a field (`Net sales` for `Net sales amount`) is added to the synonyms of the field, in both languages,
+unless another field of the model has that name.
 
 | Column                       | Format                                                                                     |
 | ---------------------------- | ------------------------------------------------------------------------------------------ |
@@ -123,7 +128,7 @@ match, ignoring case and accents. `⌘K` / `Ctrl+K` opens a quick search from an
 ## 3c. Element page
 
 An element opens as a header (name, type, description, link to Power BI) followed by tabs. **Overview** is always
-there: the picture of the page, section or visual (signed in only), the business rules, then the other texts it has.
+there: the page or the visual live, as in Power BI, or the picture of the section (signed in only), the business rules, then the other texts it has.
 The other tabs: its children, **Synonyms** (terms, columns and measures), **Relations** (direct relations) and **Details**
 (authors, status, reliability, flag, comment and links). Opening a scope selects its first element.
 

@@ -93,7 +93,7 @@ async function api(request: Request, path: string): Promise<Response> {
       const { url } = (await request.json()) as { url?: string };
       const link = parseLink(url);
       if (!link) throw new Error("The report has no Power BI address.");
-      return Response.json({ link, pages: await reportStructure({ ...link, page: undefined, visual: undefined }) });
+      return Response.json({ link, ...(await reportStructure({ ...link, page: undefined, visual: undefined })) });
     }
     case "GET /api/powerbi.js":
       return new Response(await engine.library(), {
@@ -113,8 +113,15 @@ async function api(request: Request, path: string): Promise<Response> {
       const dataset = parseDatasetLink(url);
       if (link) {
         const whole = { ...link, page: undefined, visual: undefined };
-        const [info, pages] = await Promise.all([reportInfo(whole), reportStructure(whole)]);
-        return Response.json({ kind: "report", name: info.name ?? "", link: whole, pages } satisfies Found);
+        const [info, structure] = await Promise.all([reportInfo(whole), reportStructure(whole)]);
+        const found = {
+          kind: "report",
+          name: info.name ?? "",
+          link: whole,
+          dataset: info.datasetId,
+          ...structure,
+        } as const;
+        return Response.json(found satisfies Found);
       }
       if (dataset) return Response.json((await readDataset(dataset)) satisfies Found);
       throw new Error("This is not the address of a Power BI report or semantic model.");

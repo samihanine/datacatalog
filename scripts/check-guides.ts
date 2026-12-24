@@ -53,10 +53,17 @@ const said = (await buildSections(broken, () => undefined)).warnings.join("\n");
 expect("a visual that is gone is said", said.includes("is no longer on the page"));
 
 const link = parseLink(report.url);
-const structure = link ? await reportStructure(link) : [];
+const structure = link ? (await reportStructure(link)).pages : [];
 expect(
   "the structure lists the page nobody described",
   structure.some((page) => page.name === "Stores"),
+);
+
+const trend = structure.flatMap((page) => page.visuals).find((visual) => visual.title === "Trend chart");
+expect(
+  "the structure says the fields of a visual, their role and the name they are given",
+  trend?.fields?.map((field) => [field.name, field.roles.join(), field.names?.join() ?? ""].join("|")).join(" ") ===
+    "commerce.order.ordered_at|axis| commerce.order.net_amount|value|Net amount commerce.order.unknown|tooltip|",
 );
 
 const count = async (file: Buffer, pattern: RegExp) =>

@@ -1,31 +1,24 @@
-import { Link } from "@tanstack/react-router";
+import { FIELD_ROLES } from "@shared/fields";
 import { CheckIcon, Loader2Icon, PlusIcon, XIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useCatalog } from "@/catalog/catalog-context";
 import { addRelations, removeRelation } from "@/catalog/edit";
-import { type Catalog, type Entity, placeOf } from "@/catalog/model";
-import { linkTo } from "@/catalog/navigation";
+import { type Catalog, type Entity, parentsOf, placeOf, roleOf } from "@/catalog/model";
 import { ENTITY_TABLES, TABLE_BY_NAME, TABLE_LABELS, TABS, type TableName } from "@/catalog/schema";
 import { normalize } from "@/catalog/search";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
-import { cn, plainText } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { IconAction } from "./editor/editor-actions";
 import { inputClass } from "./editor/inputs";
-import { EntityIcon, KindBadge } from "./entity-chip";
 import { Panel } from "./panel";
+import { RelatedList } from "./relation-list";
 
 const tableLabel = (table: TableName) => {
   if (!TABLE_BY_NAME[table].scope) return undefined;
   const tab = TABS.find(({ tables }) => tables.includes(table));
   return { singular: TABLE_LABELS[table].singular, scope: tab?.label };
 };
-
-const parentsOf = (entity: Entity) =>
-  placeOf(entity)
-    .slice(0, -1)
-    .map((e) => e.name)
-    .join(" / ");
 
 /**
  * The relations of an element: its direct links to other elements, of any type and any hierarchy.
@@ -64,34 +57,22 @@ export function RelationsPanel({ catalog, entity }: { catalog: Catalog; entity: 
                 {tableLabel(table)?.singular}
                 <span className="bg-muted rounded px-1 text-[10px]">{tableLabel(table)?.scope}</span>
               </h3>
-              <ul className="flex flex-col">
-                {items.map((item) => {
-                  const link = linkTo(item);
-                  return (
-                    <li key={item.key} className="group hover:bg-muted flex items-center gap-2 rounded-md pr-1">
-                      <Link
-                        to="/$scope"
-                        params={link.params}
-                        search={link.search}
-                        title={plainText(item.description)}
-                        className="flex min-w-0 flex-1 items-center gap-2.5 px-2 py-1.5 text-sm"
-                      >
-                        <EntityIcon entity={item} className="size-6" />
-                        <span className="min-w-0 flex-1 truncate">{item.name}</span>
-                        {item.termType && <KindBadge entity={item} />}
-                        <span className="text-muted-foreground max-w-48 shrink-0 truncate text-xs">
-                          {parentsOf(item)}
-                        </span>
-                      </Link>
-                      {editor && (
-                        <IconAction label={`Remove the relation with ${item.name}`} onClick={() => remove(item)} danger>
-                          <XIcon />
-                        </IconAction>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
+              <RelatedList
+                items={items.map((item) => ({
+                  key: item.key,
+                  entity: item,
+                  place: parentsOf(item),
+                  role: roleOf(catalog, entity, item),
+                }))}
+                action={({ entity: item }) =>
+                  editor &&
+                  item && (
+                    <IconAction label={`Remove the relation with ${item.name}`} onClick={() => remove(item)} danger>
+                      <XIcon />
+                    </IconAction>
+                  )
+                }
+              />
             </div>
           ))}
         </div>
@@ -112,6 +93,7 @@ function AddRelationForm({ entity, onClose }: { entity: Entity; onClose: () => v
   const { catalog, mutate } = useCatalog();
   const [type, setType] = useState<TableName>(ENTITY_TABLES[0]?.name ?? "domain");
   const [query, setQuery] = useState("");
+  const [role, setRole] = useState("");
   const [picked, setPicked] = useState<Entity[]>([]);
   const [saving, setSaving] = useState(false);
   const already = useMemo(() => new Set(catalog?.relations.get(entity.key)?.map((e) => e.key)), [catalog, entity]);
@@ -131,13 +113,16 @@ function AddRelationForm({ entity, onClose }: { entity: Entity; onClose: () => v
     [catalog, type, entity, query],
   );
 
+  // Only a field plays a part in a visual, a page or a report.
+  const isField = [type, entity.table].some((table) => table === "column" || table === "measure");
+
   const toggle = (candidate: Entity) =>
     setPicked((list) => (list.includes(candidate) ? list.filter((e) => e !== candidate) : [...list, candidate]));
 
   const save = async () => {
     setSaving(true);
     const ok = await mutate(
-      (wb) => addRelations(wb, entity, picked),
+      (wb) => addRelations(wb, entity, picked, isField ? role : ""),
       `${picked.length} relation${picked.length > 1 ? "s" : ""} added`,
     );
     setSaving(false);
@@ -172,6 +157,19 @@ function AddRelationForm({ entity, onClose }: { entity: Entity; onClose: () => v
           placeholder="Search by name…"
           className={inputClass}
         />
+        {isField && (
+          <select
+            value={role}
+            onChange={(event) => setRole(event.target.value)}
+            className={inputClass}
+            aria-label="Role of the field"
+          >
+            <option value="">No role</option>
+            {FIELD_ROLES.map((name) => (
+              <option key={name}>{name}</option>
+            ))}
+          </select>
+        )}
         <ul className="max-h-[40vh] scrollbar-thin overflow-y-auto rounded-lg border p-1">
           {candidates.length === 0 && (
             <li className="text-muted-foreground px-3 py-6 text-center text-sm">Nothing matches.</li>

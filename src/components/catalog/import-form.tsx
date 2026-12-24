@@ -4,8 +4,9 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRightIcon, Loader2Icon } from "lucide-react";
 import { useState } from "react";
 import { useCatalog } from "@/catalog/catalog-context";
-import { addEntities } from "@/catalog/edit";
+import { addEntities, addSynonyms } from "@/catalog/edit";
 import type { Row } from "@/catalog/excel";
+import { fieldRows, newSynonyms } from "@/catalog/field-relations";
 import { existing, importRows } from "@/catalog/import";
 import { linkTo } from "@/catalog/navigation";
 import { TABLE_LABELS, TABLES, type TableName } from "@/catalog/schema";
@@ -16,8 +17,13 @@ import { formatNumber } from "@/lib/utils";
 const FIELD =
   "border-input focus-visible:border-ring focus-visible:ring-ring/50 h-9 min-w-0 flex-1 rounded-lg border bg-transparent px-3 text-sm outline-none focus-visible:ring-2";
 
-const counted = (table: TableName, n: number) =>
-  `${formatNumber(n)} ${(n === 1 ? TABLE_LABELS[table].singular : TABLE_LABELS[table].plural).toLowerCase()}`;
+const counted = (table: TableName, n: number) => {
+  const { singular, plural } = TABLE_LABELS[table] ?? {
+    singular: "Relation to a field",
+    plural: "Relations to fields",
+  };
+  return `${formatNumber(n)} ${(n === 1 ? singular : plural).toLowerCase()}`;
+};
 
 /** A Power BI address → the rows that describe it in the Excel file, texts left empty. */
 export function ImportForm() {
@@ -34,7 +40,12 @@ export function ImportForm() {
   const known = found && existing(catalog, found, name);
   const rows = found ? importRows(catalog, found, name, hidden) : {};
   const counts = TABLES.flatMap(({ name: table }): [TableName, Row[]][] => (rows[table] ? [[table, rows[table]]] : []));
-  const summary = counts.map(([table, list]) => counted(table, list.length)).join(", ");
+  const synonyms = found?.kind === "report" ? newSynonyms(catalog, known, found) : [];
+  const summary = [
+    ...counts.map(([table, list]) => counted(table, list.length)),
+    ...(synonyms.length ? [`${formatNumber(synonyms.length)} renamed field${synonyms.length > 1 ? "s" : ""}`] : []),
+  ].join(", ");
+  const fields = found?.kind === "report" ? fieldRows(catalog, known ?? { name, children: [] }, found) : undefined;
 
   const read = async () => {
     setBusy(true);
@@ -53,6 +64,7 @@ export function ImportForm() {
     setBusy(true);
     await mutate((wb) => {
       for (const [table, list] of counts) addEntities(wb, table, list);
+      addSynonyms(wb, synonyms);
     }, `Added ${summary}`);
     setBusy(false);
   };
@@ -121,6 +133,18 @@ export function ImportForm() {
               ? `${known ? "Already in the catalog. Missing: " : "To add: "}${summary}.`
               : "The catalog already has everything Power BI shows."}
           </p>
+          {fields && !fields.dataset && (
+            <p className="text-muted-foreground">
+              Its semantic model is not in the catalog: the fields of the visuals are left out. Add the model, then
+              paste this address again.
+            </p>
+          )}
+          {fields && fields.missing.length > 0 && (
+            <p className="text-muted-foreground">
+              Not in “{fields.dataset?.name}”, left out: {fields.missing.slice(0, 5).join(", ")}
+              {fields.missing.length > 5 && ` and ${formatNumber(fields.missing.length - 5)} more`}.
+            </p>
+          )}
           {summary && (
             <Button className="w-fit" disabled={busy || !(known || name.trim())} onClick={() => void add()}>
               {busy && <Loader2Icon className="animate-spin" />}

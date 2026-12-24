@@ -6,10 +6,10 @@ import { forgetPreview, type PreviewRequest, preview } from "@/lib/server";
 import { IconAction } from "./editor/editor-actions";
 import { Panel } from "./panel";
 
-/** What to picture for a page (whole), a section (its visuals) or one visual. */
+/** What to picture for a section: its visuals. */
 function requestOf(entity: Entity): PreviewRequest {
   const [report, page] = pathOf(entity);
-  const visuals = entity.table === "section" ? entity.children : entity.table === "visual" ? [entity] : [];
+  const visuals = entity.children;
   return {
     pageUrl: page?.url,
     filters: report?.row.filters ?? "",
@@ -17,6 +17,7 @@ function requestOf(entity: Entity): PreviewRequest {
   };
 }
 
+/** The slide of a section: the part of the page its visuals are on, with their numbered frames. */
 export function PowerBiPreview({ entity }: { entity: Entity }) {
   const request = requestOf(entity);
   const key = JSON.stringify(request);
@@ -83,14 +84,12 @@ export function PowerBiPreview({ entity }: { entity: Entity }) {
                 borderColor: TYPE_COLORS[frame.type],
               }}
             >
-              {entity.table === "section" && (
-                <span
-                  className="absolute -top-3 -left-3 grid size-6 place-items-center rounded-full text-xs font-semibold text-white ring-2 ring-white"
-                  style={{ background: TYPE_COLORS[frame.type] }}
-                >
-                  {frame.number}
-                </span>
-              )}
+              <span
+                className="absolute -top-3 -left-3 grid size-6 place-items-center rounded-full text-xs font-semibold text-white ring-2 ring-white"
+                style={{ background: TYPE_COLORS[frame.type] }}
+              >
+                {frame.number}
+              </span>
             </a>
           ))}
         </div>

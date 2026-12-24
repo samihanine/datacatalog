@@ -5,8 +5,9 @@
  */
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { paneUses, readVisual, visualUses } from "@shared/fields";
 import { powerBiFilters, type ReportFilter } from "@shared/filters";
-import { type Box, DECOR_TYPES, type PageStructure } from "@shared/guide";
+import { type Box, DECOR_TYPES, type ReportStructure } from "@shared/guide";
 import type { PowerBiLink } from "@shared/links";
 import type { Browser, Page } from "playwright-core";
 import { accessToken } from "./auth";
@@ -15,7 +16,15 @@ import { type DrawnBox, matchPlaces } from "./places";
 /** Where the library and the token come from: `bun run demo` replaces them to draw made-up reports. */
 export const engine = {
   token: accessToken,
-  library: () => Bun.file(join(import.meta.dir, "..", "node_modules/powerbi-client/dist/powerbi.min.js")).text(),
+  /** Microsoft's embedding library, then the one that adds to it reading the fields of a visual. */
+  library: async () => {
+    const file = (path: string) => Bun.file(join(import.meta.dir, "..", "node_modules", path)).text();
+    const parts = [
+      "powerbi-client/dist/powerbi.min.js",
+      "powerbi-report-authoring/dist/powerbi-report-authoring.min.js",
+    ];
+    return (await Promise.all(parts.map(file))).join("\n;\n");
+  },
 };
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -223,26 +232,41 @@ export async function forgetReport(link: PowerBiLink) {
 
 /* ------------------------------ Structure ------------------------------ */
 
-/** The pages of a report and their visuals, as published. */
-export const reportStructure = (link: PowerBiLink): Promise<PageStructure[]> =>
-  withReport(link, ({ page }) =>
-    page.evaluate(async () => {
-      const pages = await window.report.getPages();
-      return Promise.all(
-        pages.map(async (p) => ({
+/** The pages of a report and their visuals, as published, with the fields and the filters of each. */
+export const reportStructure = (link: PowerBiLink): Promise<ReportStructure> =>
+  withReport(link, async ({ page }) => {
+    const raw = await page.evaluate(async (read) => {
+      const readVisual = new Function(`return (${read})`)() as typeof import("@shared/fields").readVisual;
+      const { report } = window;
+      const pages = [];
+      // One page after the other: a large report has hundreds of visuals, each asked several times.
+      for (const p of await report.getPages())
+        pages.push({
           id: p.name,
           name: p.displayName,
           hidden: p.visibility === 1,
-          visuals: (await p.getVisuals()).map((v) => ({
-            id: v.name,
-            title: v.title ?? "",
-            type: v.type,
-            hidden: v.layout.displayState?.mode === 1,
-          })),
-        })),
-      );
-    }),
-  );
+          filters: await p.getFilters().catch(() => []),
+          visuals: await Promise.all(
+            (await p.getVisuals()).map(async (v) => ({
+              id: v.name,
+              title: v.title ?? "",
+              type: v.type,
+              hidden: v.layout.displayState?.mode === 1,
+              raw: await readVisual(v).catch(() => ({ fields: [], filters: [] })),
+            })),
+          ),
+        });
+      return { pages, filters: await report.getFilters().catch(() => []) };
+    }, readVisual.toString());
+    return {
+      filters: paneUses(raw.filters),
+      pages: raw.pages.map((p) => ({
+        ...p,
+        filters: paneUses(p.filters),
+        visuals: p.visuals.map(({ raw: read, ...v }) => ({ ...v, fields: visualUses(read, v.type) })),
+      })),
+    };
+  });
 
 /* ------------------------------ Pictures ------------------------------ */
 

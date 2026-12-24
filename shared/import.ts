@@ -1,3 +1,4 @@
+import type { FieldUse } from "./fields";
 import type { PageStructure } from "./guide";
 import type { DatasetLink, PowerBiLink } from "./links";
 
@@ -7,6 +8,9 @@ export interface FoundReport {
   name: string;
   link: PowerBiLink;
   pages: PageStructure[];
+  filters?: FieldUse[];
+  /** The semantic model it reads, when Power BI says it. */
+  dataset?: string;
 }
 export interface FoundColumn {
   name: string;

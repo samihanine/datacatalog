@@ -18,6 +18,8 @@ export interface DemoVisual {
   w: number;
   h: number;
   group?: { x: number; y: number };
+  /** By place in the visual; `as`: the name it is shown under. */
+  fields?: Record<string, { table: string; column?: string; measure?: string; as?: string }[]>;
 }
 export interface DemoPage {
   name: string;
@@ -25,6 +27,18 @@ export interface DemoPage {
   size: { width: number; height: number };
   visuals: DemoVisual[];
 }
+
+/** The fields of the visuals of the sample, one of them renamed. */
+const FIELDS: Record<string, DemoVisual["fields"]> = {
+  "Headline cards": {
+    Data: [{ table: "commerce.order", measure: "commerce.order.net_amount", as: "Net sales" }],
+  },
+  "Trend chart": {
+    Category: [{ table: "commerce.order", column: "commerce.order.ordered_at" }],
+    Y: [{ table: "commerce.order", measure: "commerce.order.net_amount", as: "Net amount" }],
+    Tooltips: [{ table: "commerce.order", column: "commerce.order.unknown" }],
+  },
+};
 
 const typeOf = (name: string) => {
   if (/^(region|period|unit)$/i.test(name)) return "slicer";
@@ -51,7 +65,14 @@ function demoReports() {
           mine.forEach((visual, i) => {
             const x = i * (w + 10);
             const name = parseLink(visual.url)?.visual ?? "";
-            const at = { name, title: visual.visual_name ?? "", type: typeOf(visual.visual_name ?? ""), w, h };
+            const at = {
+              name,
+              title: visual.visual_name ?? "",
+              type: typeOf(visual.visual_name ?? ""),
+              w,
+              h,
+              fields: FIELDS[visual.visual_name ?? ""],
+            };
             // The slicers are in a group, as in many real reports: Power BI gives their place within it.
             visuals.push(slicers ? { ...at, x, y: 0, group: { x: 20, y } } : { ...at, x: 20 + x, y });
           });
@@ -83,13 +104,28 @@ function fakeLibrary(reports: Record<string, DemoPage[]>) {
   window.powerbi = {
     reset() {},
     embed(element, options) {
-      const { id } = options as { id: string };
-      const pages = reports[id];
+      const { id, pageName, visualName } = options as { id: string; pageName?: string; visualName?: string };
+      // One visual asked for: a page as large as its place, with nothing else on it.
+      const alone = (page: DemoPage): DemoPage => ({
+        ...page,
+        size: { width: element.clientWidth, height: element.clientHeight },
+        visuals: page.visuals
+          .filter((visual) => visual.name === visualName)
+          .map((visual) => ({
+            ...visual,
+            x: 0,
+            y: 0,
+            w: element.clientWidth,
+            h: element.clientHeight,
+            group: undefined,
+          })),
+      });
+      const pages = visualName ? reports[id]?.filter((page) => page.name === pageName).map(alone) : reports[id];
       const handlers: Record<string, ((event: EmbedEvent) => void)[]> = {};
       const emit = (name: string, detail?: EmbedEvent["detail"]) => {
         for (const handler of [...(handlers[name] ?? [])]) handler({ detail });
       };
-      let active = 0;
+      let active = Math.max(0, pages?.findIndex((page) => page.name === pageName) ?? 0);
       let filters: unknown[] = [];
       const frame = document.createElement("iframe");
       frame.style.cssText = "border:0;width:100%;height:100%;display:block";
@@ -101,7 +137,9 @@ function fakeLibrary(reports: Record<string, DemoPage[]>) {
         if (!page || !body) return;
         const k = Math.min(element.clientWidth / page.size.width, element.clientHeight / page.size.height);
         body.style.cssText = "margin:0;background:#fff;font-family:sans-serif;overflow:hidden";
-        body.innerHTML = `<div style="position:absolute;left:${20 * k}px;top:${20 * k}px;font-size:${24 * k}px">${page.displayName}${filters.length ? ` <small style="color:#888">(${filters.length} filter)</small>` : ""}</div>`;
+        body.innerHTML = visualName
+          ? "<i></i>"
+          : `<div style="position:absolute;left:${20 * k}px;top:${20 * k}px;font-size:${24 * k}px">${page.displayName}${filters.length ? ` <small style="color:#888">(${filters.length} filter)</small>` : ""}</div>`;
         // The title of the page goes to the next one, as the tabs of a real report would.
         (body.firstElementChild as HTMLElement).onclick = () => {
           active = (active + 1) % (pages?.length ?? 1);
@@ -158,13 +196,22 @@ function fakeLibrary(reports: Record<string, DemoPage[]>) {
               draw();
             },
             getVisuals: async () =>
-              page.visuals.map(({ name, title, type, x, y, w, h }) => ({
+              page.visuals.map(({ name, title, type, x, y, w, h, fields = {} }) => ({
                 name,
                 title,
                 type,
                 layout: { x, y, width: w, height: h },
+                getFilters: async () => [],
+                getCapabilities: async () => ({ dataRoles: Object.keys(fields).map((role) => ({ name: role })) }),
+                getDataFields: async (role: string) => (fields[role] ?? []).map(({ as: _as, ...target }) => target),
+                getDataFieldDisplayName: async (role: string, i: number) => {
+                  const field = fields[role]?.[i];
+                  return field?.as ?? field?.measure ?? field?.column ?? "";
+                },
               })),
+            getFilters: async () => (i ? [] : [{ target: { table: "crm.account", column: "crm.account.churned_at" } }]),
           })),
+        getFilters: async () => [{ target: { table: "crm.opportunity", column: "crm.opportunity.owner" } }],
         async updateFilters(_operation, next) {
           filters = next;
           draw();

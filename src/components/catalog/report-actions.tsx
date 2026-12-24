@@ -1,11 +1,12 @@
-import { EXPORT_FORMATS, type ExportFormat } from "@shared/guide";
+import { EXPORT_FORMATS, type ExportFormat, type ReportStructure } from "@shared/guide";
 import { useNavigate } from "@tanstack/react-router";
 import { BookOpenIcon, DownloadIcon, ListChecksIcon, Loader2Icon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useCatalog } from "@/catalog/catalog-context";
 import { type CheckedPage, type CheckResult, checkReport, draftRows, NEW_SECTION } from "@/catalog/check";
-import { addEntities } from "@/catalog/edit";
+import { addEntities, addSynonyms } from "@/catalog/edit";
 import type { Row } from "@/catalog/excel";
+import { fieldRows, newSynonyms } from "@/catalog/field-relations";
 import { guideOf } from "@/catalog/guide";
 import { type Entity, pathOf } from "@/catalog/model";
 import { linkTo } from "@/catalog/navigation";
@@ -187,8 +188,12 @@ function GuideForm({ report }: { report: Entity }) {
 }
 
 function CheckForm({ report, onClose }: { report: Entity; onClose: () => void }) {
-  const { mutate } = useCatalog();
-  const [found, setFound] = useState<{ result: CheckResult; link: Parameters<typeof draftRows>[1] }>();
+  const { catalog, mutate } = useCatalog();
+  const [found, setFound] = useState<{
+    result: CheckResult;
+    link: Parameters<typeof draftRows>[1];
+    structure: ReportStructure;
+  }>();
   const [error, setError] = useState<string>();
   const [ticked, setTicked] = useState(new Set<string>());
   const [saving, setSaving] = useState(false);
@@ -196,7 +201,10 @@ function CheckForm({ report, onClose }: { report: Entity; onClose: () => void })
   useEffect(() => {
     let current = true;
     reportStructure(report.url ?? "")
-      .then(({ link, pages }) => current && setFound({ link, result: checkReport(report, pages) }))
+      .then(
+        ({ link, ...structure }) =>
+          current && setFound({ link, structure, result: checkReport(report, structure.pages) }),
+      )
       .catch((reason: unknown) => current && setError(errorText(reason)));
     return () => {
       current = false;
@@ -204,7 +212,7 @@ function CheckForm({ report, onClose }: { report: Entity; onClose: () => void })
   }, [report]);
 
   if (error) return <p className="text-destructive px-5 py-4 text-sm">{error}</p>;
-  if (!found)
+  if (!found || !catalog)
     return (
       <p className="text-muted-foreground flex items-center gap-2 px-5 py-10 text-sm">
         <Loader2Icon className="size-4 animate-spin" /> Reading the report in Power BI…
@@ -219,15 +227,23 @@ function CheckForm({ report, onClose }: { report: Entity; onClose: () => void })
       return next;
     });
   const rows = draftRows(report, found.link, pages, ticked);
-  const count = (rows.page?.length ?? 0) + (rows.visual?.length ?? 0);
+  const drafts = (rows.page?.length ?? 0) + (rows.visual?.length ?? 0);
+  // The fields of the visuals, and the names they show them under: what the catalog misses is always added.
+  const { rows: relations } = fieldRows(catalog, report, found.structure, rows);
+  const synonyms = newSynonyms(catalog, report, found.structure);
+  const plural = (n: number, word: string) => (n ? [`${n} ${word}${n > 1 ? "s" : ""}`] : []);
+  const summary = [
+    ...plural(drafts, "draft"),
+    ...plural(relations.length, "relation"),
+    ...plural(synonyms.length, "renamed field"),
+  ].join(", ");
   const save = async () => {
     setSaving(true);
-    const ok = await mutate(
-      (wb) => {
-        for (const [table, list] of Object.entries(rows) as [TableName, Row[]][]) addEntities(wb, table, list);
-      },
-      `Added ${count} draft${count > 1 ? "s" : ""}`,
-    );
+    const ok = await mutate((wb) => {
+      for (const [table, list] of Object.entries(rows) as [TableName, Row[]][]) addEntities(wb, table, list);
+      addEntities(wb, "relation", relations);
+      addSynonyms(wb, synonyms);
+    }, `Added ${summary}`);
     setSaving(false);
     if (ok) onClose();
   };
@@ -235,7 +251,7 @@ function CheckForm({ report, onClose }: { report: Entity; onClose: () => void })
   return (
     <>
       <div className="flex min-h-0 scrollbar-thin flex-col gap-5 overflow-y-auto px-5 py-4 text-sm">
-        {!pages.length && !removed.length && !undescribed.length && !withoutUrl.length && (
+        {!pages.length && !removed.length && !undescribed.length && !withoutUrl.length && !summary && (
           <p>The catalog describes everything this report has.</p>
         )}
         {pages.length > 0 && (
@@ -249,6 +265,17 @@ function CheckForm({ report, onClose }: { report: Entity; onClose: () => void })
                 <NewPage key={page.id} page={page} ticked={ticked} tick={tick} />
               ))}
             </ul>
+          </section>
+        )}
+        {relations.length + synonyms.length > 0 && (
+          <section>
+            <h3 className="font-medium">Fields used</h3>
+            <p className="text-muted-foreground">
+              Added with the rest:{" "}
+              {plural(relations.length, "relation").concat(plural(synonyms.length, "renamed field")).join(" and ")}. A
+              relation says which column or measure a visual, a page or the report uses, and how; a name given in a
+              visual becomes a synonym.
+            </p>
           </section>
         )}
         <Elements
@@ -269,10 +296,10 @@ function CheckForm({ report, onClose }: { report: Entity; onClose: () => void })
         <Button variant="ghost" onClick={onClose}>
           Close
         </Button>
-        {pages.length > 0 && (
-          <Button disabled={!count || saving} onClick={() => void save()}>
+        {(pages.length > 0 || summary) && (
+          <Button disabled={!summary || saving} onClick={() => void save()}>
             {saving && <Loader2Icon className="animate-spin" />}
-            {count ? `Add ${count} to Excel` : "Add to Excel"}
+            Add to Excel
           </Button>
         )}
       </div>

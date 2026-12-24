@@ -1,4 +1,4 @@
-import type { ExportFormat, Guide, PageStructure, PptxOptions, ReportEmbed, SectionPreview } from "@shared/guide";
+import type { ExportFormat, Guide, PptxOptions, ReportEmbed, ReportStructure, SectionPreview } from "@shared/guide";
 import type { Found } from "@shared/import";
 import type { PowerBiLink } from "@shared/links";
 import { useSyncExternalStore } from "react";
@@ -92,7 +92,7 @@ export function preview(wanted: PreviewRequest, refresh = false): Promise<Sectio
 export const forgetPreview = (wanted: PreviewRequest) => previews.delete(JSON.stringify(wanted));
 
 export const reportStructure = (url: string) =>
-  call<{ link: PowerBiLink; pages: PageStructure[] }>("/api/structure", { url });
+  call<ReportStructure & { link: PowerBiLink }>("/api/structure", { url });
 
 export const reportEmbed = (url: string) => call<ReportEmbed>("/api/embed", { url });
 

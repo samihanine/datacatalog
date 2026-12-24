@@ -1,6 +1,6 @@
 import { type Guide, type GuideTerm, isFilterPicture, picturesOf, type VisualType } from "@shared/guide";
 import { openUrl } from "@shared/links";
-import type { Catalog, Entity } from "./model";
+import { type Catalog, type Entity, roleOf } from "./model";
 import { TABLE_LABELS } from "./schema";
 
 const joined = (...texts: string[]) => texts.filter((text) => text.trim()).join("\n\n");
@@ -10,6 +10,8 @@ export function guideOf(catalog: Catalog, report: Entity, now = new Date()): Gui
   const terms = new Map<string, GuideTerm>();
   const related = (entity: Entity) =>
     (catalog.relations.get(entity.key) ?? [])
+      // A field read from Power BI has a role: it says how the report is made, not what its reader has to know.
+      .filter((other) => !roleOf(catalog, entity, other))
       // The terms, columns and measures: a dataset or a table is documentation for its own readers.
       .filter((other) => (other.scope === "glossary" || other.scope === "dictionary") && other.level === 3)
       .map((other) => {

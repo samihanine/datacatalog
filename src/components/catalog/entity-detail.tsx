@@ -1,5 +1,5 @@
 import { isFilterPicture, picturesOf, TYPE_COLORS, type VisualType } from "@shared/guide";
-import { openUrl } from "@shared/links";
+import { openUrl, parseLink } from "@shared/links";
 import { Link } from "@tanstack/react-router";
 import {
   ChevronRightIcon,
@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { useCatalog } from "@/catalog/catalog-context";
 import { DETAIL_COLUMNS, FIELD_LABELS, TEXT_HINTS } from "@/catalog/fields";
-import { type Entity, placeOf, scopeOf } from "@/catalog/model";
+import { type Entity, pathOf, placeOf, scopeOf } from "@/catalog/model";
 import { linkTo } from "@/catalog/navigation";
 import { TABLE_BY_NAME, TABLE_LABELS, type TableName, TERM_TYPES, TEXT_COLUMNS } from "@/catalog/schema";
 import { useSettings } from "@/catalog/settings";
@@ -27,6 +27,7 @@ import { AddChildButton, DeleteButton, EditButton } from "./editor/editor-action
 import { EntityIcon, KindBadge } from "./entity-chip";
 import { Markdown } from "./markdown";
 import { Panel } from "./panel";
+import { PageEmbed, VisualEmbed } from "./power-bi-embed";
 import { PowerBiPreview } from "./power-bi-preview";
 import { ReportActions } from "./report-actions";
 
@@ -157,6 +158,14 @@ export function PreviewBlock({ entity }: { entity: Entity }) {
   const { preview } = useSettings();
   const server = useServer();
   if (!preview || !server.signedIn || !["page", "section", "visual"].includes(entity.table)) return null;
+  const link = parseLink(entity.url);
+  const filters = pathOf(entity)[0]?.row.filters ?? "";
+  // A page and a visual are live; a section is a picture, with the numbered frames of its slide.
+  if (entity.url && entity.table === "page" && link?.page)
+    return <PageEmbed key={entity.key} url={entity.url} filters={filters} />;
+  if (entity.url && entity.table === "visual" && link?.page && link.visual)
+    return <VisualEmbed key={entity.key} url={entity.url} filters={filters} />;
+  if (entity.table !== "section") return null;
   return <PowerBiPreview key={entity.key} entity={entity} />;
 }
 

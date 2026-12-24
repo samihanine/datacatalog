@@ -1,6 +1,6 @@
 import type ExcelJS from "exceljs";
 import { findSheet, type Row, readSheet, tableHeaders, writeTable } from "./excel";
-import { type Entity, pathOf, pathString } from "./model";
+import { type Entity, pathOf, pathString, splitSynonyms } from "./model";
 import {
   DEFAULT_FLAG,
   DEFAULT_RELIABILITY,
@@ -187,7 +187,7 @@ export function deleteEntity(wb: ExcelJS.Workbook, entity: Entity) {
 const sideOf = (e: Entity) => ({ type: e.table, path: pathString(e) });
 
 /** Adds relations from one element to others, skipping the ones that already exist (in either direction). */
-export function addRelations(wb: ExcelJS.Workbook, from: Entity, targets: Entity[]) {
+export function addRelations(wb: ExcelJS.Workbook, from: Entity, targets: Entity[], role = "") {
   const ws = findSheet(wb, "relation");
   if (!ws) throw new Error('The "relation" sheet is missing.');
   const rows = readSheet(ws).rows;
@@ -206,11 +206,39 @@ export function addRelations(wb: ExcelJS.Workbook, from: Entity, targets: Entity
       from_path: a.path,
       to_type: b.type,
       to_path: b.path,
+      role,
       status: DEFAULT_STATUS,
       reliability: DEFAULT_RELIABILITY,
       flag: DEFAULT_FLAG,
     }));
   if (append.length) editTable(wb, "relation", { append });
+}
+
+/** Adds names to the synonyms of columns and measures, in both languages: they are the words of the reports. */
+export function addSynonyms(wb: ExcelJS.Workbook, list: { entity: Entity; names: string[] }[]) {
+  const keyOf = (table: TableName, row: Row) => JSON.stringify(pathColumns(table).map((column) => row[column] ?? ""));
+  for (const table of ["column", "measure"] as const) {
+    const names = new Map(
+      list
+        .filter(({ entity }) => entity.table === table)
+        .map((item) => [keyOf(table, pathValues(table, namesOf(item.entity))), item.names]),
+    );
+    if (!names.size) continue;
+    const add = (text: string | undefined, more: string[]) => {
+      const known = splitSynonyms(text);
+      const fresh = more.filter((name) => !known.some((word) => word.toLowerCase() === name.toLowerCase()));
+      return [...known, ...fresh].join(", ");
+    };
+    editTable(wb, table, {
+      update: {
+        where: (row) => names.has(keyOf(table, row)),
+        set: (row) => {
+          const more = names.get(keyOf(table, row)) ?? [];
+          return { fr_synonyms: add(row.fr_synonyms, more), en_synonyms: add(row.en_synonyms, more) };
+        },
+      },
+    });
+  }
 }
 
 /** Removes the relation between two elements, whichever way it was written. */

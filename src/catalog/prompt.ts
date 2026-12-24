@@ -1,3 +1,4 @@
+import { FIELD_ROLES } from "@shared/fields";
 import {
   COMMON_COLUMNS,
   FLAGS,
@@ -62,7 +63,7 @@ Every sheet but \`image\` ends with ${list(COMMON_COLUMNS)}.
 - An element is known by its name and the names of all its parents: every row repeats them, written exactly the same (case, spaces, accents).
 - A parent must exist in its own sheet before its children. A name is unique under its parent.
 - To rename an element, change it in its sheet, in every row of its children, and in the paths of \`relation\`.
-- In \`relation\`, the types are sheet names and the paths list the names from level 1, separated by "${PATH_SEPARATOR.trim()}" with a space on each side. Example: \`term\` | \`Sales${PATH_SEPARATOR}Revenue${PATH_SEPARATOR}ARR\` | \`measure\` | \`Sales model${PATH_SEPARATOR}ARR\`. A measure's path is dataset${PATH_SEPARATOR}measure. Write each link once, in one direction.
+- In \`relation\`, the types are sheet names and the paths list the names from level 1, separated by "${PATH_SEPARATOR.trim()}" with a space on each side. Example: \`term\` | \`Sales${PATH_SEPARATOR}Revenue${PATH_SEPARATOR}ARR\` | \`measure\` | \`Sales model${PATH_SEPARATOR}ARR\`. A measure's path is dataset${PATH_SEPARATOR}measure. Write each link once, in one direction. \`role\` says what a column or a measure is used for in a visual, a page or a report: ${list(FIELD_ROLES)}, several separated by commas (\`value, filter\`). It is empty for every other link.
 
 # What is shown where
 

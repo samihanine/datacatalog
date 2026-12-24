@@ -29,6 +29,9 @@ export const splitList = (value: string | undefined) =>
     .map((item) => item.trim())
     .filter(Boolean);
 
+/** Synonyms are separated by commas; a semicolon, typed out of habit, does the same. */
+export const splitSynonyms = (value: string | undefined) => splitList(value?.replaceAll(";", ","));
+
 /** Examples are separated by a semicolon or a line break, so an example can contain commas. */
 export const splitExamples = (value: string | undefined) =>
   (value ?? "")
@@ -87,6 +90,8 @@ export interface Catalog {
   roots: Record<ScopeId, Entity[]>;
   /** Entity key → its direct relations (both directions, the other side is given). */
   relations: Map<string, Entity[]>;
+  /** What a field is used for by the other side of a relation (see `roleOf`). */
+  roles: Map<string, string>;
   issues: Issue[];
   /** Collection key → its reports. */
   reportsOf: Map<string, Entity[]>;
@@ -94,6 +99,10 @@ export interface Catalog {
   images: Map<string, string>;
   counts: Record<TableName, number>;
 }
+
+const pairKey = (a: Entity, b: Entity) => `${a.key}|${b.key}`;
+/** The role of the relation between two elements: "axis", "value, filter"… */
+export const roleOf = (catalog: Catalog, a: Entity, b: Entity) => catalog.roles.get(pairKey(a, b));
 
 /** Identity of an element: its table and the names along its path (names repeat under different parents). */
 export const entityKey = (table: TableName, path: string[]) => `${table}:${path.join("\u241F")}`;
@@ -206,8 +215,8 @@ export function buildCatalog(data: CatalogData): Catalog {
           termType: table === "term" ? (type ?? DEFAULT_TERM_TYPE) : "",
           folder: folderPath(row.folder_path),
           collection,
-          frSynonyms: splitList(row.fr_synonyms),
-          enSynonyms: splitList(row.en_synonyms),
+          frSynonyms: splitSynonyms(row.fr_synonyms),
+          enSynonyms: splitSynonyms(row.en_synonyms),
           formula: row.formula ?? "",
           examples: splitExamples(row.examples),
           authors: splitList(row.authors),
@@ -232,6 +241,7 @@ export function buildCatalog(data: CatalogData): Catalog {
   }
 
   const relations = new Map<string, Entity[]>();
+  const roles = new Map<string, string>();
   const connect = (a: Entity, b: Entity) => {
     const list = relations.get(a.key) ?? [];
     if (!list.includes(b)) relations.set(a.key, [...list, b]);
@@ -257,6 +267,10 @@ export function buildCatalog(data: CatalogData): Catalog {
     }
     connect(from, to);
     connect(to, from);
+    if (row.role?.trim()) {
+      roles.set(pairKey(from, to), row.role.trim());
+      roles.set(pairKey(to, from), row.role.trim());
+    }
   }
 
   const counts = Object.fromEntries(Object.entries(data).map(([table, rows]) => [table, rows.length])) as Record<
@@ -264,7 +278,7 @@ export function buildCatalog(data: CatalogData): Catalog {
     number
   >;
 
-  return { byKey, roots, relations, issues, reportsOf, counts, images: readImages(data.image) };
+  return { byKey, roots, relations, roles, issues, reportsOf, counts, images: readImages(data.image) };
 }
 
 /** "Sales\\Growth" and "Sales/Growth" are the same folder. */
@@ -344,3 +358,10 @@ export const pathString = (entity: Entity) =>
   pathOf(entity)
     .map((e) => e.name)
     .join(PATH_SEPARATOR);
+
+/** Where an element is, in a line: "Sales / Overview". */
+export const parentsOf = (entity: Entity) =>
+  placeOf(entity)
+    .slice(0, -1)
+    .map((e) => e.name)
+    .join(" / ");

@@ -16,7 +16,7 @@ import {
   requiredColumns,
   TEXT_HINTS,
 } from "@/catalog/fields";
-import { type Entity, splitExamples, splitList } from "@/catalog/model";
+import { type Entity, splitExamples, splitList, splitSynonyms } from "@/catalog/model";
 import { selectionOf } from "@/catalog/navigation";
 import {
   DEFAULT_FLAG,
@@ -341,7 +341,7 @@ function EntityForm({
         return (
           <Field key={column} label={labelText} hint="Press Enter or comma after each word.">
             <ChipsInput
-              items={splitList(value)}
+              items={column.endsWith("_synonyms") ? splitSynonyms(value) : splitList(value)}
               onChange={(items) => set(column)(items.join(", "))}
               separators={/,/}
               placeholder="Add a synonym"
@@ -356,7 +356,7 @@ function EntityForm({
             hint="Last name then first name, for example “Doe John”. Press Enter after each person."
           >
             <ChipsInput
-              items={splitList(value)}
+              items={column.endsWith("_synonyms") ? splitSynonyms(value) : splitList(value)}
               onChange={(items) => set(column)(items.join(", "))}
               separators={/,/}
               placeholder="Add an author"
@@ -396,7 +396,7 @@ function EntityForm({
         return (
           <Field key={column} label={labelText} error={error} hint="Press Enter after each URL.">
             <ChipsInput
-              items={splitList(value)}
+              items={column.endsWith("_synonyms") ? splitSynonyms(value) : splitList(value)}
               onChange={(items) => set(column)(items.join(", "))}
               separators={/,/}
               placeholder="https://…"

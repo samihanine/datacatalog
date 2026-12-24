@@ -1,3 +1,4 @@
+import { FIELD_ROLES } from "@shared/fields";
 import ExcelJS from "exceljs";
 import { SAMPLE_DATA } from "./sample-data";
 import {
@@ -237,6 +238,7 @@ const LITERAL_LISTS: Record<string, string[]> = {
   flag: FLAGS,
   from_type: ENTITY_TABLES.map((t) => t.name),
   to_type: ENTITY_TABLES.map((t) => t.name),
+  role: FIELD_ROLES,
 };
 
 const COLUMN_WIDTHS: Record<string, number> = {
@@ -254,6 +256,7 @@ const COLUMN_WIDTHS: Record<string, number> = {
   folder_path: 28,
   from_path: 44,
   to_path: 44,
+  role: 18,
 };
 
 /**
