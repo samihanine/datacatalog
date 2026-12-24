@@ -1,6 +1,7 @@
-import { createHashHistory, createRootRoute, createRoute, createRouter, redirect } from "@tanstack/react-router";
+import { createRootRoute, createRoute, createRouter, redirect } from "@tanstack/react-router";
 import { type Selection, validateSelection } from "@/catalog/navigation";
 import { isScopeId } from "@/catalog/schema";
+import { openHistory } from "@/lib/history";
 import { firstScope, shownTabs, viewer } from "@/lib/viewer";
 import { ReportPage } from "@/routes/report-page";
 import { RootLayout } from "@/routes/root-layout";
@@ -71,8 +72,7 @@ export const reportRoute = createRoute({
 
 const routeTree = rootRoute.addChildren([indexRoute, searchRoute, settingsRoute, reportRoute, scopeRoute]);
 
-// Hash history keeps every view addressable even when the app is opened as a single HTML file.
-export const router = createRouter({ routeTree, history: createHashHistory(), defaultPreload: false });
+export const router = createRouter({ routeTree, history: openHistory(), defaultPreload: false });
 
 declare module "@tanstack/react-router" {
   interface Register {

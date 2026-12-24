@@ -202,6 +202,10 @@ export function TextsBlock({ entity }: { entity: Entity }) {
     .map((column) => <TextPanel key={column} entity={entity} column={column} text={entity.texts[column] ?? ""} />);
 }
 
+/** One contact per line, as written, and a small round photo whatever the size of the picture. */
+const CONTACTS =
+  "[&_p]:whitespace-pre-line [&_img]:inline-block [&_img]:my-1 [&_img]:size-16 [&_img]:rounded-full [&_img]:object-cover [&_img]:object-top";
+
 /** A markdown column in a card. Empty, it only shows in the editor, unless `always`. */
 function TextPanel(props: { entity: Entity; column: string; text: string; always?: boolean }) {
   const { entity, column, text, always } = props;
@@ -216,7 +220,7 @@ function TextPanel(props: { entity: Entity; column: string; text: string; always
     >
       {text ? (
         <>
-          <Markdown>{text}</Markdown>
+          <Markdown className={column === "contacts" ? CONTACTS : undefined}>{text}</Markdown>
           {column === "filter_pane" && !picturesOf(text).length && <FilterPictures />}
         </>
       ) : (
