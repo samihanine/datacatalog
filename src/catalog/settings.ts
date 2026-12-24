@@ -1,14 +1,15 @@
+import type { ExportFormat } from "@shared/guide";
 import { useSyncExternalStore } from "react";
 
 export interface Settings {
-  /** Show the iframe preview card on sections. Off by default, even when the position column is filled. */
+  /** Show pages, sections and visuals as they are in Power BI (needs the Microsoft sign-in). */
   preview: boolean;
-  /** Where the preview server lives. The iframe loads `${previewUrl}/iframe/powerbi?...`. */
-  previewUrl: string;
+  /** The guides offered on a report; none hides the button. */
+  exports: ExportFormat[];
 }
 
 const KEY = "datacatalog:settings";
-const DEFAULTS: Settings = { preview: false, previewUrl: "http://localhost:3300" };
+const DEFAULTS: Settings = { preview: true, exports: ["pptx", "pptx-live", "html"] };
 
 const read = (): Settings => {
   try {

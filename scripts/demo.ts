@@ -1,0 +1,195 @@
+/**
+ * `bun run demo`: the app with the sample catalog's reports drawn by a stand-in for Power BI. Nothing is sent to
+ * Microsoft: it serves to try the previews, the check and the guides, and to test them.
+ */
+import { auth, startServer } from "../server/app";
+import { engine } from "../server/capture";
+import { liveSource } from "../server/live";
+import { parseLink } from "../shared/links";
+import { SAMPLE_DATA } from "../src/catalog/sample-data";
+
+interface DemoVisual {
+  name: string;
+  title: string;
+  type: string;
+  /** Place on the page, or within its group. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  group?: { x: number; y: number };
+}
+interface DemoPage {
+  name: string;
+  displayName: string;
+  size: { width: number; height: number };
+  visuals: DemoVisual[];
+}
+
+const typeOf = (name: string) => {
+  if (/^(region|period|unit)$/i.test(name)) return "slicer";
+  if (/table/i.test(name)) return "tableEx";
+  return /cards/i.test(name) ? "cardVisual" : "columnChart";
+};
+
+/** Each report of the sample, its sections one under the other, plus a page and a visual nobody has described. */
+function demoReports() {
+  const reports: Record<string, DemoPage[]> = {};
+  for (const report of SAMPLE_DATA.report) {
+    const id = parseLink(report.url)?.report;
+    if (!id) continue;
+    const pages = SAMPLE_DATA.page
+      .filter((page) => page.report_name === report.report_name)
+      .map((page): DemoPage => {
+        const visuals: DemoVisual[] = [];
+        let y = 80;
+        for (const section of SAMPLE_DATA.section.filter((s) => s.page_name === page.page_name)) {
+          const mine = SAMPLE_DATA.visual.filter((v) => v.section_name === section.section_name);
+          const slicers = mine.every((v) => typeOf(v.visual_name ?? "") === "slicer");
+          const h = slicers ? 60 : /cards/i.test(mine[0]?.visual_name ?? "") ? 110 : 300;
+          const w = Math.round((1240 - 10 * (mine.length - 1)) / mine.length);
+          mine.forEach((visual, i) => {
+            const x = i * (w + 10);
+            const name = parseLink(visual.url)?.visual ?? "";
+            const at = { name, title: visual.visual_name ?? "", type: typeOf(visual.visual_name ?? ""), w, h };
+            // The slicers are in a group, as in many real reports: Power BI gives their place within it.
+            visuals.push(slicers ? { ...at, x, y: 0, group: { x: 20, y } } : { ...at, x: 20 + x, y });
+          });
+          y += h + 14;
+        }
+        if (page.page_name === "Overview")
+          visuals.push({ name: "best-stores", title: "Best stores", type: "tableEx", x: 20, y, w: 1240, h: 200 });
+        return {
+          name: parseLink(page.url)?.page ?? "",
+          displayName: page.page_name ?? "",
+          size: { width: 1280, height: Math.max(720, y + 220) },
+          visuals,
+        };
+      });
+    if (report.report_name === "Sales Performance")
+      pages.push({
+        name: "stores",
+        displayName: "Stores",
+        size: { width: 1280, height: 720 },
+        visuals: [{ name: "store-map", title: "Store map", type: "map", x: 20, y: 80, w: 1240, h: 600 }],
+      });
+    reports[id] = pages;
+  }
+  return reports;
+}
+
+/** Runs in the headless page, in the place of Power BI's library. */
+function fakeLibrary(reports: Record<string, DemoPage[]>) {
+  window.powerbi = {
+    reset() {},
+    embed(element, options) {
+      const { id } = options as { id: string };
+      const pages = reports[id];
+      const handlers: Record<string, ((event: { detail?: { name?: string; message?: string } }) => void)[]> = {};
+      const emit = (name: string, detail?: { name?: string; message?: string }) => {
+        for (const handler of [...(handlers[name] ?? [])]) handler({ detail });
+      };
+      let active = 0;
+      let filters: unknown[] = [];
+      const frame = document.createElement("iframe");
+      frame.style.cssText = "border:0;width:100%;height:100%;display:block";
+      frame.src = "about:blank#reportEmbed";
+      element.replaceChildren(frame);
+      const draw = () => {
+        const page = pages?.[active];
+        const body = frame.contentDocument?.body;
+        if (!page || !body) return;
+        const k = Math.min(element.clientWidth / page.size.width, element.clientHeight / page.size.height);
+        body.style.cssText = "margin:0;background:#fff;font-family:sans-serif;overflow:hidden";
+        body.innerHTML = `<div style="position:absolute;left:${20 * k}px;top:${20 * k}px;font-size:${24 * k}px">${page.displayName}${filters.length ? ` <small style="color:#888">(${filters.length} filter)</small>` : ""}</div>`;
+        for (const visual of page.visuals) {
+          const host = document.createElement("visual-container");
+          host.style.cssText = `position:absolute;left:${(visual.group?.x ?? 0) * k}px;top:${(visual.group?.y ?? 0) * k}px`;
+          const bars = Array.from({ length: 24 }, (_, i) => 25 + ((i * 37 + visual.name.length * 11) % 70));
+          const plot = /table/i.test(visual.type)
+            ? bars
+                .slice(0, 9)
+                .map(
+                  (n, i) =>
+                    `<div style="display:flex;justify-content:space-between;border-bottom:1px solid #eee;padding:${3 * k}px">Row ${i + 1}<span>${n * 131}</span></div>`,
+                )
+                .join("")
+            : visual.type === "slicer"
+              ? `<div style="border:1px solid #bbb;padding:${4 * k}px">All</div>`
+              : visual.type === "cardVisual"
+                ? `<div style="font-size:${34 * k}px">25.6M &nbsp; 73.2M &nbsp; 512.1M</div>`
+                : `<div style="display:flex;align-items:flex-end;gap:${4 * k}px;height:80%">${bars.map((n) => `<i style="flex:1;height:${n}%;background:#4a7fb5"></i>`).join("")}</div>`;
+          host.innerHTML = `<div class="visualContainer" style="position:absolute;box-sizing:border-box;overflow:hidden;left:${visual.x * k}px;top:${visual.y * k}px;width:${visual.w * k}px;height:${visual.h * k}px;border:1px solid #ddd;padding:${6 * k}px;font-size:${13 * k}px"><b>${visual.title}</b>${plot}</div>`;
+          body.append(host);
+        }
+        setTimeout(() => {
+          for (const visual of page.visuals) emit("visualRendered", { name: visual.name });
+          emit("rendered");
+        }, 60);
+      };
+      new ResizeObserver(draw).observe(element);
+      setTimeout(() => {
+        if (!pages) return emit("error", { message: "LoadReportFailed" });
+        emit("loaded");
+        draw();
+      }, 50);
+      return {
+        on(name, handler) {
+          handlers[name] = [...(handlers[name] ?? []), handler];
+        },
+        off(name, handler) {
+          handlers[name] = handler ? (handlers[name] ?? []).filter((h) => h !== handler) : [];
+        },
+        getPages: async () =>
+          (pages ?? []).map((page, i) => ({
+            name: page.name,
+            displayName: page.displayName,
+            isActive: i === active,
+            defaultSize: page.size,
+            async setActive() {
+              active = i;
+              draw();
+            },
+            getVisuals: async () =>
+              page.visuals.map(({ name, title, type, x, y, w, h }) => ({
+                name,
+                title,
+                type,
+                layout: { x, y, width: w, height: h },
+              })),
+          })),
+        async updateFilters(_operation, next) {
+          filters = next;
+          draw();
+        },
+        async setAccessToken() {},
+        bookmarksManager: {
+          capture: async () => ({ state: `demo:${active}` }),
+          async applyState() {
+            filters = [];
+            draw();
+          },
+        },
+      };
+    },
+  };
+}
+
+/** Puts the stand-in in the place of Power BI. */
+export function standIn() {
+  engine.token = async () => "demo";
+  engine.library = async () => `(${fakeLibrary.toString()})(${JSON.stringify(demoReports())})`;
+  const user = { signedIn: true, account: "demo@example.com", name: "Demo" };
+  auth.status = async () => user;
+  auth.signIn = async () => ({ userCode: "DEMO", verificationUri: "https://example.com", expiresAt: Date.now() });
+  auth.signOut = () => undefined;
+  liveSource.tenant = async () => "00000000-0000-4000-8000-00000000000f";
+  const config = Buffer.from(JSON.stringify({ clusterUrl: "https://example.com" })).toString("base64");
+  liveSource.get = async <T>() => ({ name: "Demo", embedUrl: `https://example.com/?config=${config}` }) as T;
+}
+
+if (import.meta.main) {
+  standIn();
+  const server = startServer();
+  console.log(`Datacatalog (demo, without Power BI): http://localhost:${server.port}`);
+}

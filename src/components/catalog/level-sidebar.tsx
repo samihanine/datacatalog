@@ -16,7 +16,7 @@ export const SIDEBAR_WIDTH = 240;
 interface LevelSidebarProps {
   scope: ScopeDef;
   roots: Entity[];
-  /** Selected entities for level 1, 2 and 3 (stops at the first level with no selection). */
+  /** Selected entities, from level 1 down (stops at the first level with no selection). */
   chain: Entity[];
 }
 
@@ -135,7 +135,8 @@ function TreeNode({ entity, chain, scope }: { entity: Entity; chain: Entity[]; s
   const link = linkTo(entity);
   const inChain = chain.includes(entity);
   const isLast = chain[chain.length - 1] === entity;
-  const isOpen = inChain && entity.level < 3;
+  const isLeaf = entity.level >= scope.levels.length;
+  const isOpen = inChain && !isLeaf;
   const Icon = TABLE_ICONS[entity.table];
 
   return (
@@ -144,7 +145,7 @@ function TreeNode({ entity, chain, scope }: { entity: Entity; chain: Entity[]; s
         to="/$scope"
         params={link.params}
         search={link.search}
-        title={entity.summary || undefined}
+        title={entity.description || undefined}
         style={entityStyle(entity.color)}
         className={cn(
           "focus-visible:ring-ring/50 flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm transition-colors outline-none focus-visible:ring-2",
@@ -162,7 +163,7 @@ function TreeNode({ entity, chain, scope }: { entity: Entity; chain: Entity[]; s
           />
         )}
         <span className="min-w-0 flex-1 truncate">{entity.name}</span>
-        {entity.level < 3 && (
+        {!isLeaf && (
           <ChevronRightIcon
             className={cn("text-muted-foreground size-4 shrink-0 transition-transform", isOpen && "rotate-90")}
           />

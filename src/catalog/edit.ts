@@ -120,6 +120,7 @@ export function updateEntity(wb: ExcelJS.Workbook, entity: Entity, values: Row, 
   });
 
   if (newPath.join("\u241F") === oldPath.join("\u241F")) return;
+  if (entity.table === "collection") setCollection(wb, entity.name, newName);
   const scope = SCOPE_BY_ID[entity.scope];
   const lower = scope.levels.filter((_, i) => i + 1 > entity.level);
   for (const table of lower) {
@@ -153,6 +154,12 @@ export function updateEntity(wb: ExcelJS.Workbook, entity: Entity, values: Row, 
   });
 }
 
+/** The reports of a collection follow its new name, or lose it. */
+const setCollection = (wb: ExcelJS.Workbook, from: string, to: string) =>
+  editTable(wb, "report", {
+    update: { where: (row) => row.collection_name === from, set: () => ({ collection_name: to }) },
+  });
+
 const descendants = (entity: Entity): Entity[] => [entity, ...entity.children.flatMap(descendants)];
 
 /** What deleting an element removes, to tell the user before they confirm. */
@@ -171,6 +178,7 @@ export function deleteEntity(wb: ExcelJS.Workbook, entity: Entity) {
   const gone = (table: TableName) => (row: Row) =>
     all.some((e) => e.table === table && matchPath(row, pathColumns(e.table), namesOf(e)));
   for (const table of new Set(all.map((e) => e.table))) editTable(wb, table, { remove: gone(table) });
+  if (entity.table === "collection") setCollection(wb, entity.name, "");
   const ids = new Set(all.map((e) => `${e.table}|${pathString(e)}`));
   editTable(wb, "relation", {
     remove: (row) => ids.has(`${row.from_type}|${row.from_path}`) || ids.has(`${row.to_type}|${row.to_path}`),

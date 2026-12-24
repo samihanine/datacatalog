@@ -39,7 +39,7 @@ export function TextInput(props: React.ComponentProps<"input">) {
   return <input {...props} className={cn(inputClass, props.className)} />;
 }
 
-/** Short plain text, with a counter: the summary is one or two sentences. */
+/** Short plain text, with a counter: the description is one or two sentences. */
 export function SummaryInput({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   return (
     <div className="relative">
@@ -156,35 +156,6 @@ export function ColorInput({ value, onChange }: { value: string; onChange: (valu
           />
         ))}
       </div>
-    </div>
-  );
-}
-
-const POSITION_PARTS = ["x", "y", "w", "h"] as const;
-
-/** x,y,w,h as four number boxes. The stored value is "x,y,w,h" once all four are filled. */
-export function PositionInput({ value, onChange }: { value: string; onChange: (value: string) => void }) {
-  const parts = value.split(",").map((part) => part.trim());
-  const set = (index: number, next: string) => {
-    const copy = POSITION_PARTS.map((_, i) => parts[i] ?? "");
-    copy[index] = next;
-    onChange(copy.every((part) => part === "") ? "" : copy.join(","));
-  };
-  return (
-    <div className="grid grid-cols-4 gap-2">
-      {POSITION_PARTS.map((name, i) => (
-        <div key={name} className="flex flex-col gap-1">
-          <span className="text-muted-foreground text-xs">{name}</span>
-          <TextInput
-            type="number"
-            min={0}
-            value={parts[i] ?? ""}
-            onChange={(event) => set(i, event.target.value)}
-            aria-label={name}
-            className="tabular-nums"
-          />
-        </div>
-      ))}
     </div>
   );
 }

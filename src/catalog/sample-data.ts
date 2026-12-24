@@ -7,8 +7,8 @@ const md = (...lines: string[]) => lines.join("\n");
 const domains: Row[] = [
   {
     domain_name: "Sales",
-    summary: "Everything about selling: pipeline, orders and revenue.",
-    description: md(
+    description: "Everything about selling: pipeline, orders and revenue.",
+    business_rules: md(
       "## Scope",
       "The **Sales** domain covers the full commercial cycle, from the first opportunity to the booked order.",
       "",
@@ -21,8 +21,8 @@ const domains: Row[] = [
   },
   {
     domain_name: "Finance",
-    summary: "Money in, money out: billing, margin and cash.",
-    description: md(
+    description: "Money in, money out: billing, margin and cash.",
+    business_rules: md(
       "## Scope",
       "The **Finance** domain defines how revenue is recognised and how profitability is measured.",
       "",
@@ -34,8 +34,8 @@ const domains: Row[] = [
   },
   {
     domain_name: "Customer",
-    summary: "Who our customers are and how loyal they stay.",
-    description: md(
+    description: "Who our customers are and how loyal they stay.",
+    business_rules: md(
       "## Scope",
       "The **Customer** domain describes accounts, segments and retention.",
       "",
@@ -52,12 +52,12 @@ const categories: Row[] = [
   ["Finance", "Profitability", "Margins and costs."],
   ["Customer", "Segmentation", "How customers are grouped."],
   ["Customer", "Retention", "How long customers stay."],
-].map(([domain_name, category_name, summary]) => ({
+].map(([domain_name, category_name, description]) => ({
   domain_name: domain_name ?? "",
   category_name: category_name ?? "",
-  summary: summary ?? "",
-  description: md(
-    `${summary} Terms in this category are maintained by the **${domain_name}** team.`,
+  description: description ?? "",
+  business_rules: md(
+    `${description} Terms in this category are maintained by the **${domain_name}** team.`,
     "",
     "## Ownership",
     "- Definitions are reviewed twice a year",
@@ -245,13 +245,13 @@ const terms: Row[] = [
     "Revenue kept from existing customers, expansion included.",
     "`(start MRR + expansion - contraction - churn) / start MRR`.",
   ],
-].map(([domain_name, category_name, term_name, summary, rule]) => ({
+].map(([domain_name, category_name, term_name, description, rule]) => ({
   domain_name: domain_name ?? "",
   category_name: category_name ?? "",
   term_name: term_name ?? "",
-  summary: summary ?? "",
-  description: md(
-    `**${term_name}** is the official name used across the company. *${summary}*`,
+  description: description ?? "",
+  business_rules: md(
+    `**${term_name}** is the official name used across the company. *${description}*`,
     "",
     "## Calculation rule",
     rule ?? "",
@@ -270,11 +270,77 @@ const terms: Row[] = [
   ...(TERM_EXTRAS[term_name ?? ""] ?? { fr_synonyms: "", en_synonyms: "", examples: "" }),
 }));
 
+/** Made-up Power BI addresses: `bun run demo` draws these reports without Power BI. */
+const REPORT_URL = "https://app.powerbi.com/groups/me/reports";
+const REPORT_IDS: Record<string, string> = {
+  "Sales Performance": "00000000-0000-4000-8000-000000000001",
+  "Monthly Finance Review": "00000000-0000-4000-8000-000000000002",
+  "Customer Health": "00000000-0000-4000-8000-000000000003",
+};
+const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+
+const collections: Row[] = [
+  {
+    collection_name: "Commercial reports",
+    description: "The reports sales and finance teams open every week.",
+    business_rules: md(
+      "### Growth",
+      "Growth always compares the **same period** of last year, never the previous period.",
+      "### Currency",
+      "Amounts are in euros. Choose a region before reading amounts in local currency.",
+      "### Full weeks",
+      "A week runs from **Monday to Sunday**: select a Sunday to read a complete week.",
+    ),
+    hexa_color_code: "#A57C37",
+    contacts: md(
+      "## Heads of data",
+      "**Alice MARTIN** – Europe",
+      "",
+      "**Bob CHEN** – Asia",
+      "",
+      "**Carla DIAZ** – Americas",
+      "",
+      "*Central head of data:* **Dana SMITH**",
+    ),
+    access: md(
+      "### Request access",
+      "Write to the data team with your region and your manager's name.",
+      "*Answer:* within two days",
+    ),
+    support: md(
+      "### Report an incident",
+      "Fill in the incident form, with a picture of the page.",
+      "### Question or suggestion",
+      "Post it on the data team's channel.",
+    ),
+    resources: md(
+      "### Data overview",
+      "Refresh times, history kept, and how to build your own tables.",
+      "[Open](https://example.com/data-overview)",
+      "### Monthly Finance Review guide",
+      "Learn how to read the monthly close.",
+      "[Open](https://example.com/finance-guide)",
+    ),
+    faq: md(
+      "### Why is today's total still low?",
+      "Orders arrive every hour: today is complete the next morning.",
+      "### Can I export a table?",
+      "Yes, from the menu of the visual, up to 150,000 rows.",
+    ),
+    versions: md(
+      "| Version | Date | Comment |",
+      "| --- | --- | --- |",
+      "| V2 | June 2026 | One guide per report |",
+      "| V1 | January 2026 | First version |",
+    ),
+  },
+];
+
 const reports: Row[] = [
   {
     report_name: "Sales Performance",
-    summary: "Weekly view of pipeline, orders and win rate.",
-    description: md(
+    description: "Weekly view of pipeline, orders and win rate.",
+    business_rules: md(
       "## Audience",
       "Sales leadership and regional managers.",
       "",
@@ -287,12 +353,32 @@ const reports: Row[] = [
       "Use the *region* filter first, it makes every page faster.",
     ),
     hexa_color_code: "#7C3AED",
-    url: "https://example.com/reports/sales-performance",
+    url: `${REPORT_URL}/${REPORT_IDS["Sales Performance"]}`,
+    collection_name: "Commercial reports",
+    filters: "Store[Region] = Europe, Asia",
+    kpis: md(
+      "### Sales",
+      "- Net sales, orders and average order value",
+      "- Available by region, store and product line",
+      "### Growth %",
+      "- Compares with the same period of last year",
+      "- Shown by week, month and year",
+      "### Win rate",
+      "- Won opportunities / closed opportunities",
+    ),
+    filter_pane: md(
+      "### Region",
+      "Applies to every page. Keep **Unknown** unticked: it only holds test stores.",
+      "### Number format",
+      "Choose between rounded (25.6M) and detailed (25,600,000) amounts.",
+    ),
   },
   {
     report_name: "Monthly Finance Review",
-    summary: "Revenue, recurring revenue and margin for the monthly close.",
-    description: md(
+    collection_name: "Commercial reports",
+    url: `${REPORT_URL}/${REPORT_IDS["Monthly Finance Review"]}`,
+    description: "Revenue, recurring revenue and margin for the monthly close.",
+    business_rules: md(
       "## Audience",
       "CFO and controlling team.",
       "",
@@ -303,10 +389,10 @@ const reports: Row[] = [
   },
   {
     report_name: "Customer Health",
-    summary: "Segments, activity and churn of our customer base.",
-    description: md("## Audience", "Customer success managers.", "", "## Refresh", "Daily."),
+    description: "Segments, activity and churn of our customer base.",
+    business_rules: md("## Audience", "Customer success managers.", "", "## Refresh", "Daily."),
     hexa_color_code: "#0891B2",
-    url: "https://example.com/reports/customer-health",
+    url: `${REPORT_URL}/${REPORT_IDS["Customer Health"]}`,
   },
 ];
 
@@ -317,56 +403,88 @@ const pages: Row[] = [
   ["Monthly Finance Review", "Margin", "Gross margin by product line."],
   ["Customer Health", "Segments", "Customer base by segment."],
   ["Customer Health", "Churn", "Lost customers and retention."],
-].map(([report_name, page_name, summary]) => ({
+].map(([report_name, page_name, description]) => ({
   report_name: report_name ?? "",
   page_name: page_name ?? "",
-  summary: summary ?? "",
-  description: md(`${summary} This page belongs to the **${report_name}** report.`),
+  description: description ?? "",
+  url: `${REPORT_URL}/${REPORT_IDS[report_name ?? ""]}/${slug(page_name ?? "")}`,
+  business_rules: md("**Use cases**", "- Prepare the weekly meeting", "- Find where a change comes from"),
 }));
 
 const sections: Row[] = [
-  ["Overview", "Weekly KPIs", "Net sales, orders and average order value.", "0,0,1000,200"],
-  ["Overview", "Sales trend", "Net sales over the last 12 weeks.", "0,200,1000,400"],
-  ["Pipeline", "Pipeline funnel", "Open pipeline by stage.", "0,0,600,500"],
-  ["Pipeline", "Win rate by rep", "Win rate for each sales rep.", "600,0,400,500"],
-  ["Revenue", "Revenue bridge", "From last month's revenue to this month's.", "0,0,1000,350"],
-  ["Revenue", "Recurring revenue", "MRR and ARR trend.", "0,350,1000,350"],
-  ["Margin", "Margin by product", "Gross margin and margin rate per product line.", "0,0,1000,500"],
-  ["Segments", "Segment mix", "Active customers per segment.", "0,0,1000,450"],
-  ["Churn", "Churn trend", "Monthly churn rate.", "0,0,1000,300"],
-  ["Churn", "Retention cohort", "Net revenue retention by signup cohort.", "0,300,1000,400"],
-].map(([page_name, section_name, summary, position]) => ({
+  ["Overview", "Top filters", "Choose what the page shows."],
+  ["Overview", "Weekly KPIs", "Net sales, orders and average order value."],
+  ["Overview", "Sales trend", "Net sales over the last 12 weeks."],
+  ["Pipeline", "Pipeline funnel", "Open pipeline by stage."],
+  ["Pipeline", "Win rate by rep", "Win rate for each sales rep."],
+  ["Revenue", "Revenue bridge", "From last month's revenue to this month's."],
+  ["Revenue", "Recurring revenue", "MRR and ARR trend."],
+  ["Margin", "Margin by product", "Gross margin and margin rate per product line."],
+  ["Segments", "Segment mix", "Active customers per segment."],
+  ["Churn", "Churn trend", "Monthly churn rate."],
+  ["Churn", "Retention cohort", "Net revenue retention by signup cohort."],
+].map(([page_name, section_name, description]) => ({
   page_name: page_name ?? "",
   section_name: section_name ?? "",
-  summary: summary ?? "",
-  position: position ?? "",
-  description: md(
-    summary ?? "",
-    "",
-    "## How to read it",
+  description: description ?? "",
+  business_rules: md(
+    "**How to read it**",
     "Hover a data point to see the exact value. Filters at the top of the page apply to this section.",
   ),
+}));
+
+/** section, visual, type, description */
+const visuals: Row[] = [
+  ["Top filters", "Region", "important", "Pick your region first: every page gets faster."],
+  ["Top filters", "Period", "default", "The week, month or year the page is about."],
+  ["Top filters", "Unit", "danger", "Amounts in local currency only make sense with **one region** selected."],
+  [
+    "Weekly KPIs",
+    "Headline cards",
+    "default",
+    "Net sales, orders and average order value, with their growth vs last year.",
+  ],
+  [
+    "Sales trend",
+    "Trend chart",
+    "default",
+    "Net sales by week for this year and last year.\n- Hover a point for its value\n- Click a year to hide it",
+  ],
+  ["Sales trend", "Growth bars", "important", "The gap between the two years, week by week."],
+  ["Pipeline funnel", "Funnel", "default", "Open opportunities by stage."],
+  ["Win rate by rep", "Win rate table", "default", "One row per sales rep, the best first."],
+  ["Revenue bridge", "Bridge", "default", "What explains the change since last month."],
+  ["Recurring revenue", "Recurring trend", "default", "MRR and ARR over twelve months."],
+  ["Margin by product", "Margin table", "default", "Margin and margin rate by product line."],
+  ["Segment mix", "Segment chart", "default", "Active customers per segment."],
+  ["Churn trend", "Churn chart", "danger", "Churn is only final ten days after the end of the month."],
+  ["Retention cohort", "Cohort table", "default", "Net revenue retention by signup month."],
+].map(([section_name, visual_name, type, description]) => ({
+  section_name: section_name ?? "",
+  visual_name: visual_name ?? "",
+  type: type ?? "",
+  description: description ?? "",
 }));
 
 const datasets: Row[] = [
   {
     dataset_name: "CRM",
-    summary: "Accounts and opportunities from the CRM.",
-    description: md("## Source", "Synced every hour from the CRM API.", "", "## Owner", "Sales operations."),
+    description: "Accounts and opportunities from the CRM.",
+    business_rules: md("## Source", "Synced every hour from the CRM API.", "", "## Owner", "Sales operations."),
     hexa_color_code: "#4F46E5",
     url: "https://example.com/datasets/crm",
   },
   {
     dataset_name: "Commerce",
-    summary: "Orders and order lines from the e-commerce platform.",
-    description: md("## Source", "Nightly export from the order database."),
+    description: "Orders and order lines from the e-commerce platform.",
+    business_rules: md("## Source", "Nightly export from the order database."),
     hexa_color_code: "#EA580C",
     url: "https://example.com/datasets/commerce",
   },
   {
     dataset_name: "Billing",
-    summary: "Invoices and subscriptions from the billing system.",
-    description: md("## Source", "Daily snapshot of the billing system.", "", "> Amounts are stored in cents."),
+    description: "Invoices and subscriptions from the billing system.",
+    business_rules: md("## Source", "Daily snapshot of the billing system.", "", "> Amounts are stored in cents."),
     hexa_color_code: "#16A34A",
     url: "https://example.com/datasets/billing",
   },
@@ -379,11 +497,11 @@ const tables: Row[] = [
   ["Commerce", "commerce.order_line", "One row per product in an order."],
   ["Billing", "billing.subscription", "One row per subscription."],
   ["Billing", "billing.invoice", "One row per invoice."],
-].map(([dataset_name, table_name, summary]) => ({
+].map(([dataset_name, table_name, description]) => ({
   dataset_name: dataset_name ?? "",
   table_name: table_name ?? "",
-  summary: summary ?? "",
-  description: md(summary ?? "", "", "Primary key is the first field of the table."),
+  description: description ?? "",
+  business_rules: md(description ?? "", "", "Primary key is the first field of the table."),
 }));
 
 const FIELD_EXTRAS: Record<string, Row> = {
@@ -495,15 +613,15 @@ const fields: Row[] = [
   ["billing.subscription", "billing.subscription.monthly_price", "Monthly price of the subscription.", "decimal"],
   ["billing.subscription", "billing.subscription.status", "Active, paused or cancelled.", "string"],
   ["billing.invoice", "billing.invoice.recognised_amount", "Amount recognised in the period.", "decimal"],
-].map(([table_name, field_name, summary, type]) => ({
+].map(([table_name, field_name, description, type]) => ({
   table_name: table_name ?? "",
   field_name: field_name ?? "",
-  summary: summary ?? "",
-  description: md(
+  description: description ?? "",
+  business_rules: md(
     `## ${field_name?.split(".").pop()}`,
     `**Type:** \`${type}\``,
     "",
-    `*${summary}*`,
+    `*${description}*`,
     "",
     "### Constraints",
     "- Nullable: no",
@@ -596,11 +714,21 @@ export const SAMPLE_DATA: Record<TableName, Row[]> = {
   domain: withDefaults("domain", domains),
   category: withDefaults("category", categories),
   term: withDefaults("term", terms),
+  collection: withDefaults("collection", collections),
   report: withDefaults("report", reports),
   page: withDefaults("page", pages),
   section: withDefaults("section", sections, (row) => ({
     report_name: pageByName.get(row.page_name ?? "")?.report_name ?? "",
   })),
+  visual: withDefaults("visual", visuals, (row) => {
+    const page = sectionByName.get(row.section_name ?? "")?.page_name ?? "";
+    const report = pageByName.get(page)?.report_name ?? "";
+    return {
+      report_name: report,
+      page_name: page,
+      url: `${REPORT_URL}/${REPORT_IDS[report]}/${slug(page)}?pbi_source=shareVisual&visual=${slug(row.visual_name ?? "")}`,
+    };
+  }),
   dataset: withDefaults("dataset", datasets),
   table: withDefaults("table", tables),
   field: withDefaults("field", fields, (row) => ({

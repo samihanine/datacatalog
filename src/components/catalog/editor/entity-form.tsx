@@ -1,3 +1,5 @@
+import { parseFilters } from "@shared/filters";
+import { splitUrls } from "@shared/links";
 import { useNavigate } from "@tanstack/react-router";
 import { ChevronRightIcon, Loader2Icon } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -12,18 +14,22 @@ import {
   fieldKind,
   isHexColor,
   requiredColumns,
+  TEXT_HINTS,
 } from "@/catalog/fields";
-import { type Entity, parsePosition, splitExamples, splitList } from "@/catalog/model";
+import { type Entity, splitExamples, splitList } from "@/catalog/model";
+import { selectionOf } from "@/catalog/navigation";
 import {
   DEFAULT_FLAG,
   DEFAULT_RELIABILITY,
   DEFAULT_STATUS,
+  DEFAULT_VISUAL_TYPE,
   FLAGS,
   nameColumn,
   RELIABILITIES,
   SCOPE_BY_ID,
   TABLE_BY_NAME,
   type TableName,
+  VISUAL_TYPES,
 } from "@/catalog/schema";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
@@ -34,7 +40,6 @@ import {
   Field,
   inputClass,
   MarkdownInput,
-  PositionInput,
   StatusSelect,
   SummaryInput,
   TextInput,
@@ -89,6 +94,7 @@ function EntityForm({
       initial.status = DEFAULT_STATUS;
       initial.reliability = DEFAULT_RELIABILITY;
       initial.flag = DEFAULT_FLAG;
+      if (table === "visual") initial.type = DEFAULT_VISUAL_TYPE;
     }
     if (def.parentColumn) initial[def.parentColumn] = (adding ? parent : entity?.parent)?.key ?? "";
     if (adding) {
@@ -133,9 +139,15 @@ function EntityForm({
         case "url":
           if (value && !/^https?:\/\/\S+$/i.test(value)) found[column] = "Start with http:// or https://.";
           break;
-        case "position":
-          if (value && !parsePosition(value)) found[column] = "Fill x, y, w and h with numbers.";
+        case "visual_urls":
+          if (splitUrls(value).some((url) => !/^https?:\/\/\S+$/i.test(url)))
+            found[column] = "Every link must start with http:// or https://.";
           break;
+        case "filters": {
+          const [line] = parseFilters(value).errors;
+          if (line) found[column] = `“${line}” cannot be read. Write Table[Column] = value, value.`;
+          break;
+        }
         case "urls":
           if (splitList(value).some((link) => !/^https?:\/\/\S+$/i.test(link)))
             found[column] = "Every link must start with http:// or https://.";
@@ -176,8 +188,8 @@ function EntityForm({
     const finalParent = newParent ?? entity?.parent;
     if (adding || name !== entity?.name || finalParent !== entity?.parent) {
       // The address names the element, so open it again under its new name or parent.
-      const [l1, l2, l3] = [...(finalParent ? pathNames(finalParent) : []), name];
-      void navigate({ to: "/$scope", params: { scope: scope.id }, search: { l1, l2, l3 } });
+      const names = [...(finalParent ? pathNames(finalParent) : []), name];
+      void navigate({ to: "/$scope", params: { scope: scope.id }, search: selectionOf(names) });
     }
   };
 
@@ -202,10 +214,23 @@ function EntityForm({
       case "parent":
         return (
           <Field key={column} label={labelText} error={error}>
-            <ParentSelect parents={parents} value={value} onChange={set(column)} grouped={(def.level ?? 1) === 3} />
+            <ParentSelect parents={parents} value={value} onChange={set(column)} grouped={(def.level ?? 1) >= 3} />
           </Field>
         );
-      case "summary":
+      case "collection":
+        return (
+          <Field key={column} label={labelText} hint="Its contacts, access and support are part of the report's guide.">
+            <select value={value} onChange={(event) => set(column)(event.target.value)} className={inputClass}>
+              <option value="">None</option>
+              {(catalog?.roots.collections ?? []).map((collection) => (
+                <option key={collection.key} value={collection.name}>
+                  {collection.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        );
+      case "short":
         return (
           <Field key={column} label={labelText}>
             <SummaryInput value={value} onChange={set(column)} />
@@ -213,7 +238,7 @@ function EntityForm({
         );
       case "markdown":
         return (
-          <Field key={column} label={labelText}>
+          <Field key={column} label={labelText} hint={TEXT_HINTS[column]}>
             <MarkdownInput value={value} onChange={set(column)} />
           </Field>
         );
@@ -235,15 +260,48 @@ function EntityForm({
             />
           </Field>
         );
-      case "position":
+      case "visual_urls":
         return (
           <Field
             key={column}
             label={labelText}
             error={error}
-            hint="Pixels on the report page, for example 0, 200, 1000, 400."
+            hint="In Power BI: … › Share › Link to this visual. Several links, one per line, share the same number."
           >
-            <PositionInput value={value} onChange={set(column)} />
+            <textarea
+              value={value}
+              rows={3}
+              onChange={(event) => set(column)(event.target.value)}
+              placeholder="https://app.powerbi.com/…"
+              className={inputClass}
+            />
+          </Field>
+        );
+      case "visual_type":
+        return (
+          <Field
+            key={column}
+            label={labelText}
+            hint="The color of its frame: important green, default black, danger red."
+          >
+            <ChoiceSelect value={value} onChange={set(column)} options={VISUAL_TYPES} fallback={DEFAULT_VISUAL_TYPE} />
+          </Field>
+        );
+      case "filters":
+        return (
+          <Field
+            key={column}
+            label={labelText}
+            error={error}
+            hint="Applied before the pictures of the previews and guides are taken. One per line."
+          >
+            <textarea
+              value={value}
+              rows={3}
+              onChange={(event) => set(column)(event.target.value)}
+              placeholder="Store[Region] = Europe, Asia"
+              className={`${inputClass} font-mono`}
+            />
           </Field>
         );
       case "code":
@@ -362,7 +420,7 @@ function EntityForm({
               className="text-muted-foreground hover:text-foreground flex items-center gap-1 self-start text-sm"
             >
               <ChevronRightIcon className={`size-4 transition-transform ${showExtra ? "rotate-90" : ""}`} />
-              {showExtra ? "Hide details" : "Add details (summary, description…)"}
+              {showExtra ? "Hide details" : "Add details (description, business rules…)"}
             </button>
             {showExtra && extra.map(render)}
           </>
@@ -404,7 +462,7 @@ function ParentSelect({
 }) {
   const groups = new Map<string, Entity[]>();
   for (const parent of parents) {
-    const group = grouped ? (parent.parent?.name ?? "") : "";
+    const group = grouped && parent.parent ? pathNames(parent.parent).join(" / ") : "";
     groups.set(group, [...(groups.get(group) ?? []), parent]);
   }
   return (

@@ -1,9 +1,12 @@
+import { parseFilters } from "@shared/filters";
+import { splitUrls } from "@shared/links";
 import type { CatalogData, Row } from "./excel";
 import {
   COLOR_COLUMN,
   DEFAULT_FLAG,
   DEFAULT_RELIABILITY,
   DEFAULT_STATUS,
+  DEFAULT_VISUAL_TYPE,
   type Level,
   nameColumn,
   PATH_SEPARATOR,
@@ -13,14 +16,9 @@ import {
   type ScopeId,
   TABLE_BY_NAME,
   type TableName,
+  TEXT_COLUMNS,
+  VISUAL_TYPES,
 } from "./schema";
-
-export interface Position {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
 
 /** "mot1, mot2" → ["mot1", "mot2"] */
 export const splitList = (value: string | undefined) =>
@@ -36,14 +34,6 @@ export const splitExamples = (value: string | undefined) =>
     .map((item) => item.trim())
     .filter(Boolean);
 
-/** "x,y,w,h" with four non-negative numbers, otherwise undefined. */
-export function parsePosition(value: string | undefined): Position | undefined {
-  const parts = (value ?? "").split(",").map((part) => part.trim());
-  if (parts.length !== 4 || parts.some((part) => !/^\d+(\.\d+)?$/.test(part))) return undefined;
-  const [x, y, w, h] = parts.map(Number) as [number, number, number, number];
-  return { x, y, w, h };
-}
-
 export const isHttpUrl = (value: string | undefined) => /^https?:\/\/\S+$/i.test(value ?? "");
 
 export interface Entity {
@@ -52,10 +42,17 @@ export interface Entity {
   scope: ScopeId;
   level: Level;
   name: string;
-  summary: string;
+  /** One or two short sentences. */
   description: string;
+  /** Markdown. */
+  businessRules: string;
+  /** The other markdown texts of the element (KPIs, contacts…), by column: only the filled ones. */
+  texts: Record<string, string>;
   url?: string;
-  position?: Position;
+  /** Visuals: what their frame says. */
+  visualType: string;
+  /** Reports: the collection they belong to. */
+  collection?: Entity;
   frSynonyms: string[];
   enSynonyms: string[];
   formula: string;
@@ -85,6 +82,8 @@ export interface Catalog {
   /** Entity key → its direct relations (both directions, the other side is given). */
   relations: Map<string, Entity[]>;
   issues: Issue[];
+  /** Collection key → its reports. */
+  reportsOf: Map<string, Entity[]>;
   counts: Record<TableName, number>;
 }
 
@@ -101,7 +100,9 @@ export function buildCatalog(data: CatalogData): Catalog {
   const byKey = new Map<string, Entity>();
   const byTable = new Map<TableName, Entity[]>();
   const issues: Issue[] = [];
-  const roots = { glossary: [], usage: [], dictionary: [] } as Record<ScopeId, Entity[]>;
+  const roots = { glossary: [], collections: [], usage: [], dictionary: [] } as Record<ScopeId, Entity[]>;
+
+  const reportsOf = new Map<string, Entity[]>();
 
   /**
    * The element of `table` a row points to. The row carries the names of the whole path; a blank ancestor
@@ -126,13 +127,26 @@ export function buildCatalog(data: CatalogData): Catalog {
           issues.push({ table, message: `A row in "${table}" has no ${nameColumn(table)}.` });
           continue;
         }
-        if (row.url && !isHttpUrl(row.url)) {
+        if (splitUrls(row.url).some((url) => !isHttpUrl(url))) {
           issues.push({ table, message: `"${name}" has a url that does not start with http:// or https://.` });
         }
-        if (row.position && !parsePosition(row.position)) {
+        if (row.type && !VISUAL_TYPES.includes(row.type.trim().toLowerCase())) {
+          issues.push({ table, message: `"${name}" has a type "${row.type}". Expected ${VISUAL_TYPES.join(", ")}.` });
+        }
+        for (const line of table === "report" ? parseFilters(row.filters).errors : []) {
           issues.push({
             table,
-            message: `"${name}" has a position "${row.position}". Expected x,y,w,h, for example 0,200,1000,400.`,
+            message: `"${name}" has a filter "${line}" that cannot be read. Expected Table[Column] = value, value.`,
+          });
+        }
+        const collection =
+          row.collection_name && table === "report"
+            ? byKey.get(entityKey("collection", [row.collection_name]))
+            : undefined;
+        if (table === "report" && row.collection_name && !collection) {
+          issues.push({
+            table,
+            message: `"${name}" points to collection "${row.collection_name}", which does not exist.`,
           });
         }
         let parent: Entity | undefined;
@@ -168,11 +182,13 @@ export function buildCatalog(data: CatalogData): Catalog {
           scope: scope.id,
           level,
           name,
-          summary: row.summary ?? "",
           description: row.description ?? "",
+          businessRules: row.business_rules ?? "",
+          texts: Object.fromEntries(TEXT_COLUMNS.flatMap((column) => (row[column] ? [[column, row[column]]] : []))),
           color: level === 1 ? normalizeColor(row[COLOR_COLUMN]) : parent?.color,
           url: row.url || undefined,
-          position: parsePosition(row.position),
+          visualType: VISUAL_TYPES.find((type) => type === row.type?.trim().toLowerCase()) ?? DEFAULT_VISUAL_TYPE,
+          collection,
           frSynonyms: splitList(row.fr_synonyms),
           enSynonyms: splitList(row.en_synonyms),
           formula: row.formula ?? "",
@@ -190,6 +206,7 @@ export function buildCatalog(data: CatalogData): Catalog {
         if (parent) parent.children.push(entity);
         else roots[scope.id].push(entity);
         byKey.set(key, entity);
+        if (collection) reportsOf.set(collection.key, [...(reportsOf.get(collection.key) ?? []), entity]);
         byTable.set(table, [...(byTable.get(table) ?? []), entity]);
       }
     });
@@ -228,7 +245,7 @@ export function buildCatalog(data: CatalogData): Catalog {
     number
   >;
 
-  return { byKey, roots, relations, issues, counts };
+  return { byKey, roots, relations, issues, reportsOf, counts };
 }
 
 /** Groups leaves under their level-1 ancestor, keeping the order of the catalog. */

@@ -1,0 +1,70 @@
+import type { Guide, GuideTerm, VisualType } from "@shared/guide";
+import { splitUrls } from "@shared/links";
+import { type Catalog, type Entity, scopeOf } from "./model";
+
+const joined = (...texts: string[]) => texts.filter((text) => text.trim()).join("\n\n");
+
+/** The user guide of a report, from the catalog: everything the exports draw. */
+export function guideOf(catalog: Catalog, report: Entity, now = new Date()): Guide {
+  const terms = new Map<string, GuideTerm>();
+  const related = (entity: Entity) =>
+    (catalog.relations.get(entity.key) ?? [])
+      .filter((other) => other.scope === "glossary" || other.scope === "dictionary")
+      .map((other) => {
+        terms.set(other.name, {
+          name: other.name,
+          kind: scopeOf(other).singular[other.level - 1] ?? "",
+          description: other.description,
+          rules: other.businessRules,
+        });
+        return other.name;
+      });
+  related(report);
+  const collection = report.collection;
+  const text = (entity: Entity, column: string) => entity.texts[column] ?? "";
+  return {
+    report: {
+      name: report.name,
+      description: report.description,
+      rules: report.businessRules,
+      kpis: text(report, "kpis"),
+      filterPane: text(report, "filter_pane"),
+      url: report.url,
+      filters: report.row.filters ?? "",
+    },
+    collection: collection && {
+      name: collection.name,
+      description: collection.description,
+      rules: collection.businessRules,
+      contacts: text(collection, "contacts"),
+      access: text(collection, "access"),
+      support: text(collection, "support"),
+      resources: text(collection, "resources"),
+      faq: text(collection, "faq"),
+      versions: text(collection, "versions"),
+    },
+    pages: report.children.map((page) => {
+      related(page);
+      return {
+        name: page.name,
+        description: page.description,
+        rules: page.businessRules,
+        url: page.url,
+        sections: page.children.map((section) => ({
+          name: section.name,
+          description: section.description,
+          rules: section.businessRules,
+          terms: [...new Set([section, ...section.children].flatMap(related))],
+          visuals: section.children.map((visual) => ({
+            name: visual.name,
+            type: visual.visualType as VisualType,
+            text: joined(visual.description, visual.businessRules),
+            urls: splitUrls(visual.url),
+          })),
+        })),
+      };
+    }),
+    terms: [...terms.values()].sort((a, b) => a.name.localeCompare(b.name)),
+    date: now.toLocaleDateString("en-US", { month: "long", year: "numeric" }),
+  };
+}

@@ -60,7 +60,7 @@ export function SearchPage() {
             ref={inputRef}
             value={input}
             onChange={(event) => setInput(event.target.value)}
-            placeholder="Search names, synonyms, summaries and descriptions…"
+            placeholder="Search names, synonyms, descriptions and business rules…"
             className="placeholder:text-muted-foreground h-12 flex-1 bg-transparent outline-none"
           />
           {debounced && (
@@ -77,8 +77,8 @@ export function SearchPage() {
               Results are ranked by where the words are found:
               <br />
               <strong className="text-foreground">name</strong> › <strong className="text-foreground">synonym</strong> ›{" "}
-              <strong className="text-foreground">summary</strong> ›{" "}
-              <strong className="text-foreground">description</strong>
+              <strong className="text-foreground">description</strong> ›{" "}
+              <strong className="text-foreground">business rules</strong>
             </p>
           </div>
         )}
@@ -144,7 +144,9 @@ function HitRow({ hit }: { hit: SearchHit }) {
             {path && <span className="text-muted-foreground truncate text-xs">{path}</span>}
           </span>
           {hit.field === "name" ? (
-            entity.summary && <span className="text-muted-foreground block truncate text-sm">{entity.summary}</span>
+            entity.description && (
+              <span className="text-muted-foreground block truncate text-sm">{entity.description}</span>
+            )
           ) : (
             <span className="text-muted-foreground mt-0.5 block text-sm">
               {hit.field === "synonym" && <span className="mr-1.5 text-xs uppercase">also called</span>}

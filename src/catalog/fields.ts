@@ -1,14 +1,17 @@
-import { COLOR_COLUMN, nameColumn, TABLE_BY_NAME, type TableName } from "./schema";
+import { COLOR_COLUMN, nameColumn, TABLE_BY_NAME, type TableName, TEXT_COLUMNS } from "./schema";
 
 /** How a column is edited. */
 export type FieldKind =
   | "name"
   | "parent"
-  | "summary"
+  | "collection"
+  | "short"
   | "markdown"
   | "color"
   | "url"
-  | "position"
+  | "visual_urls"
+  | "visual_type"
+  | "filters"
   | "code"
   | "list"
   | "examples"
@@ -25,17 +28,23 @@ export function fieldKind(table: TableName, column: string): FieldKind | undefin
   const def = TABLE_BY_NAME[table];
   if (column === nameColumn(table)) return "name";
   if (column === def.parentColumn) return "parent";
+  if (TEXT_COLUMNS.includes(column)) return "markdown";
   switch (column) {
-    case "summary":
-      return "summary";
+    case "collection_name":
+      return "collection";
     case "description":
+      // The text of a visual is what its number says in the guides: it can hold a list or a bold word.
+      return table === "visual" ? "markdown" : "short";
+    case "business_rules":
       return "markdown";
+    case "type":
+      return "visual_type";
+    case "filters":
+      return "filters";
     case COLOR_COLUMN:
       return "color";
     case "url":
-      return "url";
-    case "position":
-      return "position";
+      return table === "visual" ? "visual_urls" : "url";
     case "formula":
       return "code";
     case "fr_synonyms":
@@ -62,11 +71,21 @@ export function fieldKind(table: TableName, column: string): FieldKind | undefin
 }
 
 export const FIELD_LABELS: Record<string, string> = {
-  summary: "Summary",
+  collection_name: "Collection",
   description: "Description",
+  business_rules: "Business rules",
+  kpis: "KPIs",
+  filters: "Filters of the pictures",
+  filter_pane: "Filters pane",
+  contacts: "Contacts",
+  access: "Get access",
+  support: "Support",
+  resources: "Resources",
+  faq: "FAQ",
+  versions: "Versions",
+  type: "Type",
   [COLOR_COLUMN]: "Color",
   url: "URL",
-  position: "Position on the page",
   formula: "Formula",
   fr_synonyms: "French synonyms",
   en_synonyms: "English synonyms",
@@ -82,6 +101,19 @@ export const FIELD_LABELS: Record<string, string> = {
 /** Editable columns of a table, in sheet order. */
 export const editableColumns = (table: TableName) =>
   TABLE_BY_NAME[table].columns.filter((column) => fieldKind(table, column));
+
+/** What the long texts are for, said under their field and on their empty card. */
+export const TEXT_HINTS: Record<string, string> = {
+  business_rules: "One “### Title” per rule: each becomes a numbered point of the guide.",
+  kpis: "One “### Family” per block, then its KPIs as a list.",
+  filter_pane: "The filters of the report's Filters pane: one “### Filter” each. A picture can be added.",
+  contacts: "“## Heading”, then one person per line: **First LAST** – Region.",
+  access: "How to ask for access: one “### Title” per card.",
+  support: "Incidents, questions, suggestions: one “### Title” per card.",
+  resources: "Other guides and useful pages: “### Title”, a sentence, then [Open](https://…).",
+  faq: "One “### Question” each, then its answer.",
+  versions: "A table: Version | Date | Comment.",
+};
 
 /** What an element needs to exist: its name, its parent and, for level 1, its color. */
 /** Columns shown on the Details tab: who owns the element and where it stands. */

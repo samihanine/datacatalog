@@ -14,7 +14,7 @@
     "skipLibCheck": true,
     "isolatedModules": true,
     "noEmit": true,
-    "paths": { "@/*": ["./src/*"] }
+    "paths": { "@/*": ["./src/*"], "@shared/*": ["./shared/*"] }
   },
-  "include": ["src", "scripts", "vite.config.ts"]
+  "include": ["src", "shared", "server", "scripts", "tests", "vite.config.ts"]
 }

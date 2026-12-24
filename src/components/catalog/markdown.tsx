@@ -4,7 +4,7 @@ import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { cn } from "@/lib/utils";
 
-/** Images come from public URLs: they load lazily and show their alt text if the URL is broken. */
+/** Images come from public URLs or from the local images/ folder (served by the app): they load lazily and show their alt text if the URL is broken. */
 function MarkdownImage({ src, alt }: ComponentProps<"img">) {
   const [failed, setFailed] = useState(false);
   if (failed || !src) {

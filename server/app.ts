@@ -1,0 +1,136 @@
+/**
+ * The local server: the app itself, and what a web page cannot do alone — sign in to Microsoft, take pictures of
+ * Power BI reports, write the guides. It only answers this computer, and only pages it served.
+ */
+import { join, normalize } from "node:path";
+import type { ExportFormat, Guide } from "@shared/guide";
+import { parseLink } from "@shared/links";
+import { authStatus, SignInRequired, signIn, signOut } from "./auth";
+import { reportStructure } from "./capture";
+import { buildSections, exportGuide, refreshGuide } from "./guide";
+import { keptPicture, preview, type SectionRequest } from "./sections";
+
+const DIST = join(import.meta.dir, "..", "dist");
+const IMAGES = join(import.meta.dir, "..", "images");
+
+/** Replaced by `bun run demo`, which needs no account. */
+export const auth = { status: authStatus, signIn, signOut };
+
+const failure = (error: unknown) =>
+  Response.json(
+    { error: error instanceof Error ? error.message : String(error) },
+    { status: error instanceof SignInRequired ? 401 : 500 },
+  );
+
+/**
+ * Another web site open in the same browser must not be able to use the signed-in account: the request has to name
+ * this computer (no DNS tricks), and come from a page of this computer.
+ */
+function allowed(request: Request) {
+  const local = (host: string | null | undefined) => /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host ?? "");
+  if (!local(request.headers.get("host"))) return false;
+  const origin = request.headers.get("origin");
+  if (origin) return local(origin.replace(/^http:\/\//, ""));
+  const site = request.headers.get("sec-fetch-site");
+  return !site || site === "same-origin" || site === "none";
+}
+
+/** Sends the steps of a long work as lines of JSON, then its result. */
+function steps<T>(work: (step: (done: number, total: number, label: string) => void) => Promise<T>) {
+  const encoder = new TextEncoder();
+  return new Response(
+    new ReadableStream({
+      async start(controller) {
+        const send = (value: unknown) => {
+          try {
+            controller.enqueue(encoder.encode(`${JSON.stringify(value)}\n`));
+          } catch {
+            // The window was closed: the pictures taken are kept for next time.
+          }
+        };
+        // Something is sent every few seconds: a report takes long to open, and a silent connection is cut.
+        const alive = setInterval(() => send({ alive: true }), 5_000);
+        try {
+          send({ result: await work((done, total, label) => send({ done, total, label })) });
+        } catch (error) {
+          send({ error: error instanceof Error ? error.message : String(error) });
+        }
+        clearInterval(alive);
+        try {
+          controller.close();
+        } catch {}
+      },
+    }),
+    { headers: { "Content-Type": "application/x-ndjson", "Cache-Control": "no-store" } },
+  );
+}
+
+async function api(request: Request, path: string): Promise<Response> {
+  const route = `${request.method} ${path}`;
+  const picture = /^GET \/api\/pictures\/([0-9a-f]+)\.png$/.exec(route)?.[1];
+  if (picture) {
+    const data = keptPicture(picture);
+    return data
+      ? new Response(new Uint8Array(data), {
+          headers: { "Content-Type": "image/png", "Cache-Control": "private, max-age=3600" },
+        })
+      : new Response("Not found", { status: 404 });
+  }
+  switch (route) {
+    case "GET /api/status":
+      return Response.json(await auth.status());
+    case "POST /api/sign-in":
+      return Response.json(await auth.signIn());
+    case "POST /api/sign-out":
+      auth.signOut();
+      return Response.json({});
+    case "POST /api/preview":
+      return Response.json(await preview((await request.json()) as SectionRequest));
+    case "POST /api/structure": {
+      const { url } = (await request.json()) as { url?: string };
+      const link = parseLink(url);
+      if (!link) throw new Error("The report has no Power BI address.");
+      return Response.json({ link, pages: await reportStructure({ ...link, page: undefined, visual: undefined }) });
+    }
+    case "POST /api/guide/prepare": {
+      const { guide, refresh } = (await request.json()) as { guide: Guide; refresh?: boolean };
+      return steps(async (step) => {
+        if (refresh) await refreshGuide(guide);
+        const { sections, warnings } = await buildSections(guide, step);
+        return { warnings, pictured: sections.filter((s) => s.view).length, sections: sections.length };
+      });
+    }
+    case "POST /api/guide/export": {
+      const { guide, format } = (await request.json()) as { guide: Guide; format: ExportFormat };
+      const { file, type, extension } = await exportGuide(guide, format);
+      return new Response(new Uint8Array(file), { headers: { "Content-Type": type, "X-Extension": extension } });
+    }
+  }
+  return Response.json({ error: "Not found" }, { status: 404 });
+}
+
+/** A file of a folder, never outside it. */
+async function fileIn(folder: string, path: string) {
+  const full = normalize(join(folder, decodeURIComponent(path)));
+  const file = full.startsWith(folder) ? Bun.file(full) : undefined;
+  return file && (await file.exists()) ? file : undefined;
+}
+
+export function startServer(port = Number(process.env.PORT ?? 4180)) {
+  return Bun.serve({
+    port,
+    hostname: "127.0.0.1",
+    idleTimeout: 255,
+    async fetch(request) {
+      if (!allowed(request)) return new Response("Forbidden", { status: 403 });
+      const { pathname } = new URL(request.url);
+      if (pathname.startsWith("/api/")) return api(request, pathname).catch(failure);
+      if (pathname.startsWith("/images/")) {
+        const image = await fileIn(IMAGES, pathname.slice("/images/".length)).catch(() => undefined);
+        return image ? new Response(image) : new Response("Not found", { status: 404 });
+      }
+      const file = await fileIn(DIST, pathname === "/" ? "index.html" : pathname).catch(() => undefined);
+      return file ? new Response(file) : new Response("Not found. Build the app first: bun run build", { status: 404 });
+    },
+  });
+}

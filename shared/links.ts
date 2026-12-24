@@ -1,0 +1,62 @@
+/** Power BI links → ids, and back. Used by the app and by the server; nothing here makes a request. */
+
+const ID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+
+/** What a Power BI address points to: a report, and maybe one of its pages and one of its visuals. */
+export interface PowerBiLink {
+  report: string;
+  /** The app the report was opened from, when it was. */
+  app?: string;
+  /** The workspace of the report (none for "My workspace" and for an app). */
+  group?: string;
+  page?: string;
+  visual?: string;
+}
+
+const pick = (url: string, ...patterns: RegExp[]) => {
+  for (const pattern of patterns) {
+    const found = pattern.exec(url)?.[1];
+    if (found) return decodeURIComponent(found);
+  }
+  return undefined;
+};
+
+/** Reads an address copied from the browser, "Copy link to this visual", or an embed address. */
+export function parseLink(url: string | undefined): PowerBiLink | undefined {
+  if (!url || !/^https:\/\/([\w-]+\.)*powerbi\.com\//i.test(url.trim())) return undefined;
+  const text = url.trim();
+  const report = pick(
+    text,
+    new RegExp(`/(?:reports|rdlreports)/(${ID})`, "i"),
+    new RegExp(`[?&]reportId=(${ID})`, "i"),
+  )?.toLowerCase();
+  if (!report) return undefined;
+  const path = new RegExp(`/(?:reports|rdlreports)/${ID}/([^/?#]+)(?:/([^/?#]+))?`, "i").exec(text);
+  return {
+    report,
+    app: pick(text, new RegExp(`/apps/(${ID})`, "i"), new RegExp(`[?&]appId=(${ID})`, "i"))?.toLowerCase(),
+    group: pick(text, new RegExp(`/groups/(${ID})`, "i"), new RegExp(`[?&]groupId=(${ID})`, "i"))?.toLowerCase(),
+    page: pick(text, /[?&]pageName=([^&#]+)/i) ?? (path?.[1] ? decodeURIComponent(path[1]) : undefined),
+    visual: pick(text, /[?&]visual=([^&#]+)/i) ?? (path?.[2] ? decodeURIComponent(path[2]) : undefined),
+  };
+}
+
+/** The address that opens a report, one of its pages, or one of its visuals. */
+export function linkUrl(link: PowerBiLink): string {
+  const place = link.app ? `me/apps/${link.app}` : (link.group ?? "me");
+  const base = `https://app.powerbi.com/groups/${place}/reports/${link.report}`;
+  if (!link.page) return base;
+  const page = `${base}/${encodeURIComponent(link.page)}`;
+  return link.visual ? `${page}?pbi_source=shareVisual&visual=${encodeURIComponent(link.visual)}` : page;
+}
+
+/** A cell with one address or several (separated by commas, spaces or line breaks). */
+export const splitUrls = (value: string | undefined) => (value ?? "").split(/[\s,]+/).filter(Boolean);
+
+/** The address to open for a cell: a visual's in the form Power BI understands, any other as it was typed. */
+export function openUrl(value: string | undefined): string | undefined {
+  const first = splitUrls(value)[0];
+  if (!first || !/^https?:\/\//i.test(first)) return undefined;
+  const link = parseLink(first);
+  return link?.visual ? linkUrl(link) : first;
+}

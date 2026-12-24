@@ -113,7 +113,7 @@ export function CommandMenu({ open, onOpenChange }: { open: boolean; onOpenChang
                         <span className="truncate font-medium">{entity.name}</span>
                         {path && <span className="text-muted-foreground truncate text-xs">{path}</span>}
                       </span>
-                      <span className="text-muted-foreground block truncate text-sm">{entity.summary}</span>
+                      <span className="text-muted-foreground block truncate text-sm">{entity.description}</span>
                     </span>
                     <span className="bg-muted text-muted-foreground flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs">
                       <ScopeIcon className="size-3.5" />
@@ -131,7 +131,7 @@ export function CommandMenu({ open, onOpenChange }: { open: boolean; onOpenChang
               onClick={showAll}
               className="text-muted-foreground hover:bg-muted flex items-center justify-between border-t px-5 py-3 text-sm"
             >
-              <span>Show all results, ranked by name, synonym, summary, description</span>
+              <span>Show all results, ranked by name, synonym, description, business rules</span>
               <kbd className="bg-muted rounded-md border px-1.5 text-xs">⌘↵</kbd>
             </button>
           )}

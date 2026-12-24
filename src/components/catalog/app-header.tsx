@@ -54,7 +54,7 @@ export function AppHeader({ onSearch }: { onSearch: () => void }) {
               <Icon className="size-4" />
               {scope.label}
               <span className="text-muted-foreground text-xs tabular-nums">
-                {catalog?.counts[scope.levels[2]] ?? 0}
+                {catalog?.counts[scope.levels[Math.min(2, scope.levels.length - 1)] ?? scope.levels[0]] ?? 0}
               </span>
               {active && <Underline />}
             </Link>

@@ -1,14 +1,14 @@
 import type { Catalog, Entity } from "./model";
 
 /** Where a match was found, from the strongest to the weakest. */
-export type MatchField = "name" | "synonym" | "summary" | "description";
-export const MATCH_FIELDS: MatchField[] = ["name", "synonym", "summary", "description"];
+export type MatchField = "name" | "synonym" | "description" | "business_rules";
+export const MATCH_FIELDS: MatchField[] = ["name", "synonym", "description", "business_rules"];
 
 export const MATCH_LABELS: Record<MatchField, string> = {
   name: "Name",
   synonym: "Synonym",
-  summary: "Summary",
   description: "Description",
+  business_rules: "Business rules",
 };
 
 export interface SearchHit {
@@ -61,7 +61,7 @@ const stripMarkdown = (text: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
-/** About 120 characters around the first match, so long descriptions stay readable. */
+/** About 120 characters around the first match, so long texts stay readable. */
 function excerpt(text: string, tokens: string[]): string {
   const clean = stripMarkdown(text);
   const haystack = normalize(clean);
@@ -78,14 +78,25 @@ function hitFor(entity: Entity, tokens: string[]): SearchHit | undefined {
   }
   const synonym = [...entity.enSynonyms, ...entity.frSynonyms].find((word) => hasAll(word, tokens));
   if (synonym) return { entity, field: "synonym", snippet: synonym, ranges: highlightRanges(synonym, tokens) };
-  if (hasAll(entity.summary, tokens)) {
-    return { entity, field: "summary", snippet: entity.summary, ranges: highlightRanges(entity.summary, tokens) };
+  if (hasAll(entity.description, tokens)) {
+    return {
+      entity,
+      field: "description",
+      snippet: entity.description,
+      ranges: highlightRanges(entity.description, tokens),
+    };
   }
-  // Formulas and examples are part of the content, so they count with the description.
-  const content = [entity.description, entity.formula, entity.examples.join(" ")].join(" ");
+  // Formulas and examples are part of the content, so they count with the business rules; so do the other texts
+  // of an element (KPIs, contacts, access…).
+  const content = [
+    entity.businessRules,
+    entity.formula,
+    entity.examples.join(" "),
+    ...Object.values(entity.texts),
+  ].join(" ");
   if (hasAll(content, tokens)) {
-    const snippet = excerpt(entity.description || content, tokens);
-    return { entity, field: "description", snippet, ranges: highlightRanges(snippet, tokens) };
+    const snippet = excerpt(hasAll(entity.businessRules, tokens) ? entity.businessRules : content, tokens);
+    return { entity, field: "business_rules", snippet, ranges: highlightRanges(snippet, tokens) };
   }
   return undefined;
 }

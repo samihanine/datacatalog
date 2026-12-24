@@ -4,3 +4,9 @@ dist-html
 *.local
 .DS_Store
 *.bak
+.local
+/images
+.env
+ca.crt
+# The catalog itself: real names and figures, never in the repository.
+*.xlsx

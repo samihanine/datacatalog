@@ -15,9 +15,9 @@ export function ScopePage() {
   const { catalog } = useCatalog();
 
   const scopeKey = scopeId as ScopeId;
-  const { l1: s1, l2: s2, l3: s3 } = search;
+  const { l1: s1, l2: s2, l3: s3, l4: s4 } = search;
   // Written while rendering so the header tabs, rendered next, already see it.
-  if (s1) rememberLocation(scopeKey, { l1: s1, l2: s2, l3: s3 });
+  if (s1) rememberLocation(scopeKey, { l1: s1, l2: s2, l3: s3, l4: s4 });
 
   if (!catalog) return null;
 
@@ -27,9 +27,10 @@ export function ScopePage() {
   const l1 = roots.find((e) => e.name === search.l1) ?? roots[0];
   const l2 = l1?.children.find((e) => e.name === search.l2);
   const l3 = l2?.children.find((e) => e.name === search.l3);
-  const selected = l3 ?? l2 ?? l1;
+  const l4 = l3?.children.find((e) => e.name === search.l4);
+  const selected = l4 ?? l3 ?? l2 ?? l1;
 
-  const chain = [l1, l2, l3].filter((entity): entity is Entity => Boolean(entity));
+  const chain = [l1, l2, l3, l4].filter((entity): entity is Entity => Boolean(entity));
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">

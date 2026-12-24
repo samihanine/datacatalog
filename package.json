@@ -1,14 +1,15 @@
 {
   "name": "datacatalog",
   "private": true,
-  "version": "0.1.0",
+  "version": "2.0.0",
   "type": "module",
   "packageManager": "bun@1.4.4",
   "scripts": {
-    "dev": "bun --bun vite",
+    "dev": "bun scripts/dev.ts",
+    "start": "bun run build && bun scripts/with-ca.ts bun server/index.ts",
+    "demo": "bun run build && bun scripts/demo.ts",
     "build": "tsc && vite build",
     "build:html": "tsc && vite build --mode html",
-    "preview": "vite preview",
     "lint": "biome check .",
     "format": "biome check --write .",
     "typecheck": "tsc",
@@ -17,7 +18,8 @@
     "deps:outdated": "bun outdated",
     "deps:update": "bun scripts/update-deps.ts",
     "deps:update:latest": "bun scripts/update-deps.ts --latest",
-    "test": "vitest run"
+    "test": "vitest run",
+    "check:guides": "bun scripts/check-guides.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -27,8 +29,13 @@
     "clsx": "^2.1.1",
     "exceljs": "^4.4.0",
     "idb-keyval": "^6.3.0",
+    "jszip": "3.10.2",
     "lucide-react": "^1.61.0",
+    "marked": "^18.0.0",
     "motion": "^15.0.2",
+    "playwright-core": "1.66.1",
+    "powerbi-client": "2.26.0",
+    "pptxgenjs": "4.0.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-markdown": "^10.1.0",
@@ -51,5 +58,12 @@
     "vite": "^8.3.5",
     "vite-plugin-singlefile": "^2.3.4",
     "vitest": "^5.0.5"
+  },
+  "overrides": {
+    "minimatch": "^11.0.8",
+    "image-size": "^2.0.3",
+    "unzipper": "^0.12.5",
+    "uuid": "^11.1.1",
+    "postcss-selector-parser": "^7.1.8"
   }
 }

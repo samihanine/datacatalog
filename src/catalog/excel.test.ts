@@ -21,10 +21,10 @@ describe("excel workbook", () => {
     wb.addWorksheet("Sheet1");
     const report = analyzeWorkbook(wb);
     expect(report.isEmpty).toBe(true);
-    expect(report.missingSheets).toHaveLength(10);
+    expect(report.missingSheets).toHaveLength(12);
   });
 
-  it("creates the 10 sheets with sample data and drops the blank default sheet", async () => {
+  it("creates the 12 sheets with sample data and drops the blank default sheet", async () => {
     const wb = new ExcelJS.Workbook();
     wb.addWorksheet("Sheet1");
     setupWorkbook(wb, { sampleData: true });
@@ -57,8 +57,8 @@ describe("excel workbook", () => {
       {
         table: "domain",
         columns: [
-          "summary",
           "description",
+          "business_rules",
           "hexa_color_code",
           "authors",
           "status",
@@ -78,8 +78,8 @@ describe("excel workbook", () => {
       undefined,
       "domain_name",
       "owner",
-      "summary",
       "description",
+      "business_rules",
       "hexa_color_code",
       "authors",
       "status",
@@ -132,8 +132,8 @@ describe("excel workbook", () => {
       {
         domain_name: "Legal",
         category_name: "Contracts",
-        summary: "Signed agreements.",
-        description: "Body",
+        description: "Signed agreements.",
+        business_rules: "Body",
         authors: "",
         status: "",
         comment: "",
@@ -159,8 +159,8 @@ describe("excel workbook", () => {
       "domain_name",
       "Column2",
       "rank",
-      "summary",
       "description",
+      "business_rules",
       "hexa_color_code",
       "authors",
       "status",
@@ -172,5 +172,24 @@ describe("excel workbook", () => {
     expect(sheet?.getCell("B2").value).toBe("x");
     expect(sheet?.getCell("C2").value).toBe(3);
     expect((sheet?.getCell("C3").value as ExcelJS.CellFormulaValue | undefined)?.formula).toBe("C2+1");
+  });
+
+  it("converts a workbook of the first version, keeping every text", async () => {
+    const wb = new ExcelJS.Workbook();
+    const report = wb.addWorksheet("report");
+    report.addRow(["report_name", "summary", "description", "url"]);
+    report.addRow(["Sales", "Short", "Long **text**", "https://example.com"]);
+    expect(analyzeWorkbook(wb)).toMatchObject({ oldSheets: ["report"], needsSetup: true });
+
+    setupWorkbook(wb, { sampleData: false });
+    formatWorkbook(wb);
+    const loaded = await roundTrip(wb);
+    expect(readCatalogData(loaded).report[0]).toMatchObject({
+      report_name: "Sales",
+      description: "Short",
+      business_rules: "Long **text**",
+      url: "https://example.com",
+    });
+    expect(analyzeWorkbook(loaded)).toMatchObject({ oldSheets: [], needsSetup: false });
   });
 });

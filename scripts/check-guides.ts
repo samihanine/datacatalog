@@ -1,0 +1,85 @@
+/**
+ * `bun run check:guides [folder]`: writes the three guides of the sample report without Power BI, and checks them.
+ * Needs a browser (Edge or Chrome).
+ */
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import JSZip from "jszip";
+import { closeBrowser, reportStructure } from "../server/capture";
+import { buildSections, exportGuide } from "../server/guide";
+import { EXPORT_FORMATS, type ExportFormat } from "../shared/guide";
+import { parseLink } from "../shared/links";
+import type { CatalogData } from "../src/catalog/excel";
+import { guideOf } from "../src/catalog/guide";
+import { buildCatalog } from "../src/catalog/model";
+import { SAMPLE_DATA } from "../src/catalog/sample-data";
+import { standIn } from "./demo";
+
+const expect = (what: string, ok: boolean) => {
+  console.log(`${ok ? "ok  " : "FAIL"} ${what}`);
+  if (!ok) process.exitCode = 1;
+};
+
+standIn();
+const folder = process.argv[2] ?? join(import.meta.dir, "..", ".local", "guides");
+mkdirSync(folder, { recursive: true });
+const catalog = buildCatalog(SAMPLE_DATA as CatalogData);
+const report = catalog.roots.usage[0];
+if (!report) throw new Error("The sample has no report");
+const guide = guideOf(catalog, report);
+
+const { sections, warnings } = await buildSections(guide, () => undefined);
+expect(
+  `every section is pictured (${sections.length})`,
+  sections.every((s) => s.view),
+);
+expect(`no warning${warnings.length ? `: ${warnings.join(" | ")}` : ""}`, warnings.length === 0);
+const filters = sections.find((s) => s.section.name === "Top filters")?.view;
+expect("grouped slicers are found where they are drawn", filters?.zone.x === 8 && filters.zone.y === 68);
+expect(
+  "one frame per visual",
+  sections.every((s) => s.view?.frames.length === s.section.visuals.length),
+);
+
+// A visual deleted in Power BI.
+const broken = structuredClone(guide);
+const page = broken.pages[0];
+const lost = page?.sections[1]?.visuals[0];
+if (page && lost) {
+  lost.urls = lost.urls.map((url) => url.replace(/visual=.*/, "visual=gone"));
+}
+broken.pages = broken.pages.slice(0, 1);
+const said = (await buildSections(broken, () => undefined)).warnings.join("\n");
+expect("a visual that is gone is said", said.includes("is no longer on the page"));
+
+const link = parseLink(report.url);
+const structure = link ? await reportStructure(link) : [];
+expect(
+  "the structure lists the page nobody described",
+  structure.some((page) => page.name === "Stores"),
+);
+
+const count = async (file: Buffer, pattern: RegExp) =>
+  Object.keys((await JSZip.loadAsync(file)).files).filter((path) => pattern.test(path)).length;
+for (const format of Object.keys(EXPORT_FORMATS) as ExportFormat[]) {
+  const { file, extension } = await exportGuide(guide, format);
+  await Bun.write(join(folder, `${format}.${extension}`), file);
+  if (format === "html") {
+    const html = file.toString();
+    expect("the page loads nothing from elsewhere", !/(?:src|href)="(?!data:|#)[^"]*\.(?:js|css|png|jpg)/.test(html));
+    expect(
+      "the page has every frame",
+      (html.match(/class="frame"/g) ?? []).length === sections.flatMap((s) => s.section.visuals).length,
+    );
+  } else {
+    const live = await count(file, /^ppt\/webextensions\/webextension\d+\.xml$/);
+    const alive = sections.flatMap((s) => s.section.visuals).length - 3;
+    expect(`${format}: ${live} live visuals`, live === (format === "pptx" ? 0 : alive));
+    expect(
+      `${format}: one slide per section and more`,
+      (await count(file, /^ppt\/slides\/slide\d+\.xml$/)) > sections.length,
+    );
+  }
+}
+await closeBrowser();
+console.log(`Files in ${folder}`);

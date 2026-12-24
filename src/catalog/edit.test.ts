@@ -21,15 +21,15 @@ describe("editing rows", () => {
     const report = before.roots.usage[0];
     if (!report) throw new Error("no sample report");
 
-    addEntity(wb, "report", { report_name: "Ops", summary: "Operations", hexa_color_code: "#112233" });
+    addEntity(wb, "report", { report_name: "Ops", description: "Operations", hexa_color_code: "#112233" });
     wb = await reload(wb);
     expect(catalogOf(wb).byKey.has("report:Ops")).toBe(true);
 
-    updateEntity(wb, report, { report_name: "Renamed", summary: "New summary" });
+    updateEntity(wb, report, { report_name: "Renamed", description: "New description" });
     wb = await reload(wb);
     let catalog = catalogOf(wb);
     const renamed = catalog.byKey.get("report:Renamed");
-    expect(renamed?.summary).toBe("New summary");
+    expect(renamed?.description).toBe("New description");
     expect(renamed?.children.length).toBe(report.children.length);
     expect(catalog.issues).toEqual([]);
 
@@ -115,27 +115,27 @@ describe("editing rows", () => {
     const catalog = catalogOf(wb);
     const [r1, r2] = catalog.roots.usage;
     if (!r1 || !r2) throw new Error("sample data too small");
-    addEntity(wb, "page", { report_name: r1.name, page_name: "Twin", summary: "one" });
-    addEntity(wb, "page", { report_name: r2.name, page_name: "Twin", summary: "two" });
+    addEntity(wb, "page", { report_name: r1.name, page_name: "Twin", description: "one" });
+    addEntity(wb, "page", { report_name: r2.name, page_name: "Twin", description: "two" });
     addEntity(wb, "section", {
       report_name: r1.name,
       page_name: "Twin",
       section_name: "Main",
-      position: "0,0,10,10",
+      description: "ten",
     });
     addEntity(wb, "section", {
       report_name: r2.name,
       page_name: "Twin",
       section_name: "Main",
-      position: "0,0,20,20",
+      description: "twenty",
     });
     wb = await reload(wb);
     let next = catalogOf(wb);
     expect(next.issues).toEqual([]);
     const pageOf = (report: string) =>
       next.roots.usage.find((r) => r.name === report)?.children.find((p) => p.name === "Twin");
-    expect(pageOf(r1.name)?.summary).toBe("one");
-    expect(pageOf(r2.name)?.children[0]?.position?.w).toBe(20);
+    expect(pageOf(r1.name)?.description).toBe("one");
+    expect(pageOf(r2.name)?.children[0]?.description).toBe("twenty");
 
     // Renaming one page leaves the other, and its section, untouched.
     const first = pageOf(r1.name);

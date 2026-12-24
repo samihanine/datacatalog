@@ -1,7 +1,7 @@
 import type ExcelJS from "exceljs";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { downloadBlob } from "@/lib/utils";
+import { baseName, downloadBlob } from "@/lib/utils";
 import {
   analyzeWorkbook,
   createWorkbook,
@@ -64,15 +64,17 @@ const CatalogContext = createContext<CatalogApi | null>(null);
 
 const EDITOR_KEY = "datacatalog:editor";
 const POLL_MS = 2000;
+const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 const DEMO_NAME = "datacatalog-sample.xlsx";
 
 export function CatalogProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<CatalogState>({ status: "starting", canWrite: false, pendingDownload: false });
   const source = useRef<Source | undefined>(undefined);
   const workbook = useRef<ExcelJS.Workbook | undefined>(undefined);
+  /** The file as it was read: given back as a copy before its columns are renamed. */
+  const original = useRef<ArrayBuffer | undefined>(undefined);
   const lastModified = useRef(0);
   const busy = useRef(false);
-  const warnedWrite = useRef(0);
   const [editor, setEditorState] = useState(() => localStorage.getItem(EDITOR_KEY) === "1");
   const setEditor = useCallback((on: boolean) => {
     setEditorState(on);
@@ -107,12 +109,10 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       lastModified.current = (await src.handle.getFile()).lastModified;
       return "saved";
     } catch (error) {
-      if (warnedWrite.current !== lastModified.current) {
-        warnedWrite.current = lastModified.current;
-        toast.warning("Could not update the Excel file", {
-          description: "It may be open and locked by Excel. Close it there, then click Reload.",
-        });
-      }
+      toast.warning("Could not update the Excel file", {
+        id: "write-failed",
+        description: "It is probably open in Excel. Close it there, then save again: nothing was changed.",
+      });
       console.warn(error);
       return "failed";
     }
@@ -134,7 +134,8 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
           const file = src.kind === "file" ? await src.handle.getFile() : src.file;
           fileName = file.name;
           lastModified.current = file.lastModified;
-          wb = await loadWorkbook(await file.arrayBuffer());
+          original.current = await file.arrayBuffer();
+          wb = await loadWorkbook(original.current);
         }
         const report = analyzeWorkbook(wb);
         if (report.needsSetup) {
@@ -291,6 +292,9 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       runSetup: async ({ sampleData }) => {
         const wb = workbook.current;
         if (!wb) return;
+        const old = state.report?.oldSheets.length ? original.current : undefined;
+        if (old)
+          downloadBlob(new Blob([old], { type: XLSX }), `${baseName(state.fileName ?? DEMO_NAME)} (backup).xlsx`);
         setupWorkbook(wb, { sampleData });
         formatWorkbook(wb);
         const result = await persist(wb);
@@ -300,7 +304,9 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
           return load(source.current);
         }
         show(wb, { pendingDownload: result !== "saved" });
-        toast.success(sampleData ? "Sample catalog created" : "Catalog sheets created");
+        toast.success(old ? "Workbook converted" : sampleData ? "Sample catalog created" : "Catalog sheets created", {
+          description: old ? "A copy of the file as it was is in your downloads." : undefined,
+        });
       },
       reload: async () => {
         if (source.current) await load(source.current);
@@ -314,9 +320,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       download: async () => {
         const wb = workbook.current;
         if (!wb) return;
-        const blob = new Blob([await saveWorkbook(wb)], {
-          type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        });
+        const blob = new Blob([await saveWorkbook(wb)], { type: XLSX });
         downloadBlob(blob, state.fileName ?? DEMO_NAME);
         patch({ pendingDownload: false });
       },

@@ -1,16 +1,21 @@
 import { motion } from "motion/react";
 import { useState } from "react";
-import type { Catalog, Entity } from "@/catalog/model";
+import { type Catalog, type Entity, scopeOf } from "@/catalog/model";
+import { depthOf } from "@/catalog/schema";
 import { cn } from "@/lib/utils";
 import { entityStyle } from "./entity-chip";
 import {
+  BusinessRulesBlock,
   ChildrenBlock,
   DescriptionBlock,
   DetailsBlock,
   EntityHeader,
   ExamplesBlock,
+  FiltersBlock,
   FormulaBlock,
   PreviewBlock,
+  ReportsBlock,
+  TextsBlock,
 } from "./entity-detail";
 import { RelationsPanel } from "./relations-panel";
 import { SynonymCards } from "./synonym-cards";
@@ -31,7 +36,9 @@ export function EntityTabs({ catalog, entity }: { catalog: Catalog; entity: Enti
 
   const tabs: Tab[] = [
     { id: "overview", label: "Overview" },
-    ...(entity.level < 3 ? [{ id: "children", label: "Descendants", count: entity.children.length }] : []),
+    ...(entity.level < depthOf(entity.scope)
+      ? [{ id: "children", label: scopeOf(entity).labels[entity.level] ?? "", count: entity.children.length }]
+      : []),
     ...(hasSynonyms
       ? [{ id: "synonyms", label: "Synonyms", count: entity.enSynonyms.length + entity.frSynonyms.length }]
       : []),
@@ -86,8 +93,12 @@ export function EntityTabs({ catalog, entity }: { catalog: Catalog; entity: Enti
       >
         {current === "overview" && (
           <>
-            <DescriptionBlock entity={entity} />
             <PreviewBlock entity={entity} />
+            <DescriptionBlock entity={entity} />
+            <BusinessRulesBlock entity={entity} />
+            <ReportsBlock entity={entity} />
+            <TextsBlock entity={entity} />
+            <FiltersBlock entity={entity} />
             <FormulaBlock entity={entity} />
             <ExamplesBlock entity={entity} />
           </>

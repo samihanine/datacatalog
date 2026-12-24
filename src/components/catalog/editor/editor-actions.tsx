@@ -4,6 +4,7 @@ import { type ReactNode, useMemo, useState } from "react";
 import { useCatalog } from "@/catalog/catalog-context";
 import { deleteEntity, deletionImpact } from "@/catalog/edit";
 import { type Entity, pathOf, scopeOf } from "@/catalog/model";
+import { selectionOf } from "@/catalog/navigation";
 import type { TableName } from "@/catalog/schema";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
@@ -145,10 +146,10 @@ function DeleteForm({ entity, onClose }: { entity: Entity; onClose: () => void }
     setSaving(false);
     if (!ok) return;
     onClose();
-    const [l1, l2] = pathOf(entity)
+    const parents = pathOf(entity)
       .slice(0, -1)
       .map((e) => e.name);
-    void navigate({ to: "/$scope", params: { scope: scope.id }, search: { l1, l2 } });
+    void navigate({ to: "/$scope", params: { scope: scope.id }, search: selectionOf(parents) });
   };
 
   return (

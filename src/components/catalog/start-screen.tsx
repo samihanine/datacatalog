@@ -72,10 +72,10 @@ function Welcome() {
   const { pickFile, openDemo } = useCatalog();
   return (
     <>
-      <Title subtitle="Your glossary, report usage and data dictionary, all read from one Excel file you keep editing.">
+      <Title subtitle="Your glossary, reports, their user guides and data dictionary, all read from one Excel file you keep editing.">
         Welcome to Datacatalog
       </Title>
-      <div className="mt-8 grid grid-cols-3 gap-2">
+      <div className="mt-8 grid grid-cols-2 gap-2">
         {SCOPES.map((scope) => {
           const Icon = SCOPE_ICONS[scope.id];
           return (
@@ -149,7 +149,7 @@ function Setup() {
   if (report.isEmpty) {
     return (
       <>
-        <Title subtitle={`${fileName} is empty. Create the 10 catalog sheets to get started.`}>
+        <Title subtitle={`${fileName} is empty. Create the 12 catalog sheets to get started.`}>
           Set up your catalog
         </Title>
         <div className="mt-8 grid gap-3 sm:grid-cols-2">
@@ -177,10 +177,24 @@ function Setup() {
 
   return (
     <>
-      <Title subtitle={`${fileName} is missing a few things. They will be added; nothing is removed or changed.`}>
-        Complete your workbook
+      <Title
+        subtitle={
+          report.oldSheets.length
+            ? `${fileName} comes from the first version. The summary column becomes description, and the former description becomes business_rules. A copy of the file as it is now is downloaded first. Close it in Excel before you continue.`
+            : `${fileName} is missing a few things. They will be added; nothing is removed or changed.`
+        }
+      >
+        {report.oldSheets.length ? "Convert your workbook" : "Complete your workbook"}
       </Title>
       <ul className="mt-6 flex max-h-64 scrollbar-thin flex-col gap-2 overflow-y-auto">
+        {report.oldSheets.length > 0 && (
+          <li className="bg-muted/60 flex flex-wrap items-center gap-2 rounded-xl px-4 py-2.5 text-sm">
+            <span className="rounded-md bg-amber-600/10 px-1.5 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-400">
+              Renamed columns
+            </span>
+            <span className="text-muted-foreground">{report.oldSheets.join(", ")}</span>
+          </li>
+        )}
         {report.missingSheets.map((sheet) => (
           <li key={sheet} className="bg-muted/60 flex items-center gap-3 rounded-xl px-4 py-2.5 text-sm">
             <span className="rounded-md bg-emerald-600/10 px-1.5 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
@@ -201,7 +215,8 @@ function Setup() {
       </ul>
       <div className="mt-6 flex flex-col gap-2">
         <Button className="" disabled={running !== null} onClick={() => void run(false)}>
-          {running ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />} Add what is missing
+          {running ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />}{" "}
+          {report.oldSheets.length ? "Convert the workbook" : "Add what is missing"}
         </Button>
         <Button variant="ghost" onClick={() => void pickFile()}>
           Choose another file

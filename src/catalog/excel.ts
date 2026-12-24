@@ -13,6 +13,8 @@ import {
   TABLES,
   type TableDef,
   type TableName,
+  TEXT_COLUMNS,
+  VISUAL_TYPES,
 } from "./schema";
 
 export type Row = Record<string, string>;
@@ -112,6 +114,8 @@ export interface StructureReport {
   isEmpty: boolean;
   missingSheets: TableName[];
   missingColumns: { table: TableName; columns: string[] }[];
+  /** Sheets of the first version: `summary` and `description` become `description` and `business_rules`. */
+  oldSheets: TableName[];
   needsSetup: boolean;
 }
 
@@ -125,21 +129,50 @@ const sheetIsBlank = (ws: ExcelJS.Worksheet) => {
   return blank;
 };
 
+const isOldSheet = (headers: string[]) => headers.includes("summary") && !headers.includes("business_rules");
+const RENAMED: Record<string, string> = { description: "business_rules", summary: "description" };
+
 export function analyzeWorkbook(wb: ExcelJS.Workbook): StructureReport {
   const isEmpty = wb.worksheets.every(sheetIsBlank);
   const missingSheets: TableName[] = [];
   const missingColumns: StructureReport["missingColumns"] = [];
+  const oldSheets: TableName[] = [];
   for (const def of TABLES) {
     const ws = findSheet(wb, def.name);
     if (!ws) {
       missingSheets.push(def.name);
       continue;
     }
-    const { headers } = readSheet(ws);
+    let { headers } = readSheet(ws);
+    if (isOldSheet(headers)) {
+      oldSheets.push(def.name);
+      headers = headers.map((header) => RENAMED[header] ?? header);
+    }
     const missing = def.columns.filter((c) => !headers.includes(c));
     if (missing.length) missingColumns.push({ table: def.name, columns: missing });
   }
-  return { isEmpty, missingSheets, missingColumns, needsSetup: missingSheets.length + missingColumns.length > 0 };
+  return {
+    isEmpty,
+    missingSheets,
+    missingColumns,
+    oldSheets,
+    needsSetup: missingSheets.length + missingColumns.length + oldSheets.length > 0,
+  };
+}
+
+/** Renames the columns of a workbook of the first version. The texts keep their place: only the headers change. */
+export function convertWorkbook(wb: ExcelJS.Workbook) {
+  for (const def of TABLES) {
+    const ws = findSheet(wb, def.name);
+    if (!ws) continue;
+    const { headers, lastRow } = readSheet(ws);
+    if (!isOldSheet(headers)) continue;
+    const range = tableRange(ws);
+    headers.forEach((header, i) => {
+      if (RENAMED[header]) ws.getCell(1, i + 1).value = RENAMED[header];
+    });
+    writeTable(ws, def, tableHeaders(readSheet(ws).headers), Math.max(lastRow, range?.lastRow ?? 0));
+  }
 }
 
 /** Columns whose cells take one of a fixed list of values. */
@@ -147,13 +180,16 @@ const LITERAL_LISTS: Record<string, string[]> = {
   status: STATUSES,
   reliability: RELIABILITIES,
   flag: FLAGS,
+  type: VISUAL_TYPES,
   from_type: ENTITY_TABLES.map((t) => t.name),
   to_type: ENTITY_TABLES.map((t) => t.name),
 };
 
 const COLUMN_WIDTHS: Record<string, number> = {
-  summary: 48,
-  description: 72,
+  description: 48,
+  business_rules: 72,
+  ...Object.fromEntries(TEXT_COLUMNS.map((column) => [column, 60])),
+  url: 40,
   [COLOR_COLUMN]: 18,
   authors: 28,
   status: 16,
@@ -229,11 +265,12 @@ function tableRange(ws: ExcelJS.Worksheet): { lastRow: number; lastCol: number }
 }
 
 /**
- * Adds missing sheets and columns. Nothing is ever removed: existing columns and rows are kept, in place.
+ * Adds missing sheets and columns, after renaming those of the first version. Nothing is ever removed: existing columns and rows are kept, in place.
  * Sample rows are only written into an empty workbook.
  */
 export function setupWorkbook(wb: ExcelJS.Workbook, options: { sampleData: boolean }) {
   const wasEmpty = analyzeWorkbook(wb).isEmpty;
+  convertWorkbook(wb);
   for (const def of TABLES) {
     let ws = findSheet(wb, def.name);
     if (!ws) ws = wb.addWorksheet(def.name);

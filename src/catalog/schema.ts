@@ -1,18 +1,20 @@
 /**
- * The Excel schema: 10 sheets, one table per sheet, starting in A1.
+ * The Excel schema: 12 sheets, one table per sheet, starting in A1.
  * Every reference column is named `<table>_name` and points to the `<table>_name` column of its sheet.
  */
 
-export type ScopeId = "glossary" | "usage" | "dictionary";
-export type Level = 1 | 2 | 3;
+export type ScopeId = "glossary" | "collections" | "usage" | "dictionary";
+export type Level = 1 | 2 | 3 | 4;
 
 export type TableName =
   | "domain"
   | "category"
   | "term"
+  | "collection"
   | "report"
   | "page"
   | "section"
+  | "visual"
   | "dataset"
   | "table"
   | "field"
@@ -24,12 +26,19 @@ export interface TableDef {
   /** Entity tables belong to a scope and a level. Relation tables have neither. */
   scope?: ScopeId;
   level?: Level;
-  /** The column holding the parent's name (levels 2 and 3). */
+  /** The column holding the parent's name (every level but the first). */
   parentColumn?: string;
 }
 
 export const nameColumn = (table: string) => `${table}_name`;
 export const COLOR_COLUMN = "hexa_color_code";
+
+/** Long markdown texts some elements have besides their business rules, shown as cards in this order. */
+export const TEXT_COLUMNS = ["kpis", "filter_pane", "contacts", "access", "support", "resources", "faq", "versions"];
+
+/** What the frame of a visual says, and its color in the guides (green, black, red). */
+export const VISUAL_TYPES = ["important", "default", "danger"];
+export const DEFAULT_VISUAL_TYPE = "default";
 
 /** Columns every table ends with. */
 export const COMMON_COLUMNS = ["authors", "status", "comment", "links", "reliability", "flag"];
@@ -48,14 +57,14 @@ const BASE_TABLES: TableDef[] = [
     name: "domain",
     scope: "glossary",
     level: 1,
-    columns: ["domain_name", "summary", "description", COLOR_COLUMN],
+    columns: ["domain_name", "description", "business_rules", COLOR_COLUMN],
   },
   {
     name: "category",
     scope: "glossary",
     level: 2,
     parentColumn: "domain_name",
-    columns: ["domain_name", "category_name", "summary", "description"],
+    columns: ["domain_name", "category_name", "description", "business_rules"],
   },
   {
     name: "term",
@@ -66,45 +75,90 @@ const BASE_TABLES: TableDef[] = [
       "domain_name",
       "category_name",
       "term_name",
-      "summary",
       "description",
+      "business_rules",
       "fr_synonyms",
       "en_synonyms",
       "examples",
     ],
   },
   {
+    // What several reports share (their contacts, how to get access…): said once, used by each of their guides.
+    name: "collection",
+    scope: "collections",
+    level: 1,
+    columns: [
+      "collection_name",
+      "description",
+      "business_rules",
+      COLOR_COLUMN,
+      "contacts",
+      "access",
+      "support",
+      "resources",
+      "faq",
+      "versions",
+    ],
+  },
+  {
     name: "report",
     scope: "usage",
     level: 1,
-    columns: ["report_name", "summary", "description", COLOR_COLUMN, "url"],
+    columns: [
+      "report_name",
+      "collection_name",
+      "description",
+      "business_rules",
+      "kpis",
+      COLOR_COLUMN,
+      "url",
+      "filters",
+      "filter_pane",
+    ],
   },
   {
     name: "page",
     scope: "usage",
     level: 2,
     parentColumn: "report_name",
-    columns: ["report_name", "page_name", "summary", "description", "url"],
+    columns: ["report_name", "page_name", "description", "business_rules", "url"],
   },
   {
     name: "section",
     scope: "usage",
     level: 3,
     parentColumn: "page_name",
-    columns: ["report_name", "page_name", "section_name", "summary", "description", "position"],
+    columns: ["report_name", "page_name", "section_name", "description", "business_rules"],
+  },
+  {
+    // One numbered frame of a section: a visual, or several under one number.
+    name: "visual",
+    scope: "usage",
+    level: 4,
+    parentColumn: "section_name",
+    columns: [
+      "report_name",
+      "page_name",
+      "section_name",
+      "visual_name",
+      "description",
+      "business_rules",
+      "url",
+      "type",
+    ],
   },
   {
     name: "dataset",
     scope: "dictionary",
     level: 1,
-    columns: ["dataset_name", "summary", "description", COLOR_COLUMN, "url"],
+    columns: ["dataset_name", "description", "business_rules", COLOR_COLUMN, "url"],
   },
   {
     name: "table",
     scope: "dictionary",
     level: 2,
     parentColumn: "dataset_name",
-    columns: ["dataset_name", "table_name", "summary", "description"],
+    columns: ["dataset_name", "table_name", "description", "business_rules"],
   },
   {
     name: "field",
@@ -115,8 +169,8 @@ const BASE_TABLES: TableDef[] = [
       "dataset_name",
       "table_name",
       "field_name",
-      "summary",
       "description",
+      "business_rules",
       "formula",
       "fr_synonyms",
       "en_synonyms",
@@ -164,18 +218,19 @@ export const COLORED_COLUMNS: Record<string, TableName> = {
   domain_name: "domain",
   report_name: "report",
   dataset_name: "dataset",
+  collection_name: "collection",
 };
 
 export interface ScopeDef {
   id: ScopeId;
   label: string;
   tagline: string;
-  /** Tables for levels 1, 2 and 3. */
-  levels: [TableName, TableName, TableName];
-  /** Plural labels for levels 1, 2 and 3. */
-  labels: [string, string, string];
-  /** Singular labels for levels 1, 2 and 3. */
-  singular: [string, string, string];
+  /** Tables from level 1 down (four levels at most). */
+  levels: [TableName, ...TableName[]];
+  /** Plural labels, by level. */
+  labels: [string, ...string[]];
+  /** Singular labels, by level. */
+  singular: [string, ...string[]];
 }
 
 export const SCOPES: ScopeDef[] = [
@@ -188,12 +243,20 @@ export const SCOPES: ScopeDef[] = [
     singular: ["Domain", "Category", "Term"],
   },
   {
+    id: "collections",
+    label: "Collections",
+    tagline: "Families of reports: contacts, access, support and everything they share.",
+    levels: ["collection"],
+    labels: ["Collections"],
+    singular: ["Collection"],
+  },
+  {
     id: "usage",
     label: "Usage",
-    tagline: "Reports, their pages and the sections people actually read.",
-    levels: ["report", "page", "section"],
-    labels: ["Reports", "Pages", "Sections"],
-    singular: ["Report", "Page", "Section"],
+    tagline: "Reports, their pages, their sections and the visuals each one explains.",
+    levels: ["report", "page", "section", "visual"],
+    labels: ["Reports", "Pages", "Sections", "Visuals"],
+    singular: ["Report", "Page", "Section", "Visual"],
   },
   {
     id: "dictionary",
@@ -204,6 +267,9 @@ export const SCOPES: ScopeDef[] = [
     singular: ["Dataset", "Table", "Field"],
   },
 ];
+
+/** How many levels a hierarchy has. */
+export const depthOf = (scope: ScopeId) => SCOPE_BY_ID[scope].levels.length;
 
 export const SCOPE_BY_ID = Object.fromEntries(SCOPES.map((s) => [s.id, s])) as Record<ScopeId, ScopeDef>;
 

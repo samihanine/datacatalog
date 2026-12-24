@@ -6,6 +6,7 @@ import { viteSingleFile } from "vite-plugin-singlefile";
 
 export default defineConfig(({ mode }) => ({
   plugins: [react(), tailwindcss(), mode === "html" && viteSingleFile()],
-  resolve: { alias: { "@": resolve("src") } },
+  resolve: { alias: { "@": resolve("src"), "@shared": resolve("shared") } },
+  server: { proxy: { "/api": "http://127.0.0.1:4180", "/images": "http://127.0.0.1:4180" } },
   build: { outDir: mode === "html" ? "dist-html" : "dist" },
 }));

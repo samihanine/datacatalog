@@ -1,0 +1,137 @@
+import type { ExportFormat, Guide, PageStructure, SectionPreview } from "@shared/guide";
+import type { PowerBiLink } from "@shared/links";
+import { useSyncExternalStore } from "react";
+
+/** The local server (`bun run start`). Opened as a single HTML file, or hosted elsewhere, the app works without it. */
+export interface ServerState {
+  /** Undefined until the first answer. */
+  available?: boolean;
+  signedIn: boolean;
+  account?: string;
+  name?: string;
+  /** A sign-in waiting for its code to be typed on Microsoft's page. */
+  signIn?: { userCode: string; verificationUri: string; expiresAt: number; error?: string };
+  error?: string;
+}
+
+let state: ServerState = { signedIn: false };
+const listeners = new Set<() => void>();
+const set = (next: ServerState) => {
+  state = next;
+  for (const listener of listeners) listener();
+};
+
+async function request(path: string, body?: unknown): Promise<Response> {
+  const response = await fetch(
+    path,
+    body === undefined
+      ? undefined
+      : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
+  );
+  if (response.ok) return response;
+  const answer = (await response.json().catch(() => ({}))) as { error?: string };
+  // The sign-in ended (password changed, session revoked): the app goes back to its links.
+  if (response.status === 401) void refreshServer();
+  throw new Error(answer.error ?? `The server answered ${response.status}`);
+}
+const call = async <T>(path: string, body?: unknown) => (await request(path, body)).json() as Promise<T>;
+
+export async function refreshServer() {
+  try {
+    const status = await call<Omit<ServerState, "available">>("/api/status");
+    set({ ...status, available: true });
+  } catch {
+    set({ available: false, signedIn: false });
+  }
+}
+
+export async function signIn() {
+  await call("/api/sign-in", {});
+  await refreshServer();
+}
+export async function signOut() {
+  await call("/api/sign-out", {});
+  await refreshServer();
+}
+
+let started = false;
+export function useServer(): ServerState {
+  return useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      if (!started) {
+        started = true;
+        void refreshServer();
+      }
+      return () => void listeners.delete(listener);
+    },
+    () => state,
+  );
+}
+
+export interface PreviewRequest {
+  pageUrl?: string;
+  filters: string;
+  visuals: { name: string; type: string; urls: string[] }[];
+}
+
+const previews = new Map<string, Promise<SectionPreview>>();
+
+/** The picture of a section, kept while the app is open. */
+export function preview(wanted: PreviewRequest, refresh = false): Promise<SectionPreview> {
+  const key = JSON.stringify(wanted);
+  const kept = previews.get(key);
+  if (kept && !refresh) return kept;
+  const asked = call<SectionPreview>("/api/preview", { ...wanted, refresh });
+  previews.set(key, asked);
+  asked.catch(() => previews.delete(key));
+  return asked;
+}
+/** The kept picture was forgotten by the server (it restarted): asked again. */
+export const forgetPreview = (wanted: PreviewRequest) => previews.delete(JSON.stringify(wanted));
+
+export const reportStructure = (url: string) =>
+  call<{ link: PowerBiLink; pages: PageStructure[] }>("/api/structure", { url });
+
+export interface Prepared {
+  warnings: string[];
+  /** Sections with a picture, of all the sections. */
+  pictured: number;
+  sections: number;
+}
+
+/** Takes every picture of a guide, saying where it is. */
+export async function prepareGuide(
+  guide: Guide,
+  refresh: boolean,
+  onStep: (step: { done: number; total: number; label: string }) => void,
+): Promise<Prepared> {
+  const response = await request("/api/guide/prepare", { guide, refresh });
+  const reader = response.body?.getReader();
+  const decoder = new TextDecoder();
+  let rest = "";
+  for (;;) {
+    const part = await reader?.read();
+    if (!part || part.done) throw new Error("The server stopped before the end.");
+    rest += decoder.decode(part.value, { stream: true });
+    const lines = rest.split("\n");
+    rest = lines.pop() ?? "";
+    for (const line of lines) {
+      const message = JSON.parse(line) as {
+        result?: Prepared;
+        error?: string;
+        done?: number;
+        total: number;
+        label: string;
+      };
+      if (message.error) throw new Error(message.error);
+      if (message.result) return message.result;
+      if (message.done !== undefined) onStep({ done: message.done, total: message.total, label: message.label });
+    }
+  }
+}
+
+export async function exportGuide(guide: Guide, format: ExportFormat) {
+  const response = await request("/api/guide/export", { guide, format });
+  return { blob: await response.blob(), extension: response.headers.get("X-Extension") ?? "bin" };
+}

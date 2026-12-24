@@ -1,0 +1,352 @@
+import { EXPORT_FORMATS, type ExportFormat } from "@shared/guide";
+import { useNavigate } from "@tanstack/react-router";
+import { BookOpenIcon, DownloadIcon, ListChecksIcon, Loader2Icon } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { useCatalog } from "@/catalog/catalog-context";
+import { type CheckedPage, type CheckResult, checkReport, draftRows, NEW_SECTION } from "@/catalog/check";
+import { addEntities } from "@/catalog/edit";
+import type { Row } from "@/catalog/excel";
+import { guideOf } from "@/catalog/guide";
+import { type Entity, pathOf } from "@/catalog/model";
+import { linkTo } from "@/catalog/navigation";
+import type { TableName } from "@/catalog/schema";
+import { useSettings } from "@/catalog/settings";
+import { Button } from "@/components/ui/button";
+import { Modal } from "@/components/ui/modal";
+import { exportGuide, type Prepared, prepareGuide, reportStructure, useServer } from "@/lib/server";
+import { downloadBlob } from "@/lib/utils";
+
+const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/** What the server can do with a report: its user guide, and the check of its description. */
+export function ReportActions({ report }: { report: Entity }) {
+  const server = useServer();
+  const { exports } = useSettings();
+  const [open, setOpen] = useState<"guide" | "check">();
+  if (!server.signedIn) return null;
+  const close = (on: boolean) => !on && setOpen(undefined);
+  return (
+    <div className="mt-4 flex flex-wrap gap-2">
+      {exports.length > 0 && (
+        <Button variant="outline" size="sm" onClick={() => setOpen("guide")}>
+          <BookOpenIcon /> User guide
+        </Button>
+      )}
+      {report.url && (
+        <Button variant="outline" size="sm" onClick={() => setOpen("check")}>
+          <ListChecksIcon /> Check against Power BI
+        </Button>
+      )}
+      <Modal
+        open={open === "guide"}
+        onOpenChange={close}
+        title={`User guide of ${report.name}`}
+        description="Made from the Excel file. To change it, change the file and export again."
+      >
+        <GuideForm report={report} />
+      </Modal>
+      <Modal
+        open={open === "check"}
+        onOpenChange={close}
+        title={`Check ${report.name}`}
+        description="What Power BI has that the catalog does not, and the other way round."
+      >
+        <CheckForm report={report} onClose={() => setOpen(undefined)} />
+      </Modal>
+    </div>
+  );
+}
+
+function GuideForm({ report }: { report: Entity }) {
+  const { catalog } = useCatalog();
+  const { exports } = useSettings();
+  const guide = useMemo(() => catalog && guideOf(catalog, report), [catalog, report]);
+  const [step, setStep] = useState<{ done: number; total: number; label: string }>();
+  const [prepared, setPrepared] = useState<Prepared>();
+  const [busy, setBusy] = useState<ExportFormat | "prepare">();
+  const [error, setError] = useState<string>();
+  if (!guide) return null;
+  const filters = report.row.filters;
+
+  const prepare = async (refresh: boolean) => {
+    setBusy("prepare");
+    setError(undefined);
+    setPrepared(undefined);
+    try {
+      setPrepared(await prepareGuide(guide, refresh, setStep));
+    } catch (reason) {
+      setError(errorText(reason));
+    }
+    setStep(undefined);
+    setBusy(undefined);
+  };
+  const download = async (format: ExportFormat) => {
+    setBusy(format);
+    setError(undefined);
+    try {
+      const { blob, extension } = await exportGuide(guide, format);
+      downloadBlob(
+        blob,
+        `${report.name.replace(/[\\/:*?"<>|]+/g, "-")} - User Guide${format === "pptx-live" ? " (live)" : ""}.${extension}`,
+      );
+    } catch (reason) {
+      setError(errorText(reason));
+    }
+    setBusy(undefined);
+  };
+
+  return (
+    <>
+      <div className="flex min-h-0 scrollbar-thin flex-col gap-4 overflow-y-auto px-5 py-4 text-sm">
+        <div className="bg-muted/60 rounded-lg p-3">
+          <p>
+            The pictures show the figures <strong>you</strong> can see, to every reader of the file.
+          </p>
+          {filters ? (
+            <>
+              <p className="text-muted-foreground mt-2">They are taken with these filters:</p>
+              <pre className="mt-1 font-mono text-xs whitespace-pre-wrap">{filters}</pre>
+            </>
+          ) : (
+            <p className="text-muted-foreground mt-2">
+              No filter is set on this report. Fill its “Filters of the pictures” to show a chosen scope.
+            </p>
+          )}
+        </div>
+
+        {step && (
+          <div>
+            <div className="bg-muted h-1.5 overflow-hidden rounded-full">
+              <div
+                className="bg-foreground h-full transition-[width]"
+                style={{ width: `${(100 * step.done) / Math.max(1, step.total)}%` }}
+              />
+            </div>
+            <p className="text-muted-foreground mt-2">
+              {step.done + 1} of {step.total}: {step.label}
+            </p>
+          </div>
+        )}
+        {error && <p className="text-destructive">{error}</p>}
+        {prepared && (
+          <div>
+            <p className="font-medium">
+              {prepared.pictured} of {prepared.sections} sections pictured
+              {prepared.warnings.length ? `, ${prepared.warnings.length} to look at` : ""}
+            </p>
+            {prepared.warnings.length > 0 && (
+              <ul className="mt-2 flex flex-col gap-1.5">
+                {prepared.warnings.map((warning, i) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: a fixed list, where a text can come twice
+                  <li key={i} className="bg-muted/60 rounded-md px-3 py-2">
+                    {warning}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+        {prepared && (
+          <div className="flex flex-col gap-2">
+            {exports.map((format) => (
+              <button
+                key={format}
+                type="button"
+                disabled={Boolean(busy)}
+                onClick={() => void download(format)}
+                className="hover:bg-muted flex items-center gap-3 rounded-lg border p-3 text-left transition-colors disabled:opacity-60"
+              >
+                {busy === format ? (
+                  <Loader2Icon className="size-4 shrink-0 animate-spin" />
+                ) : (
+                  <DownloadIcon className="size-4 shrink-0" />
+                )}
+                <span>
+                  <span className="block font-medium">{EXPORT_FORMATS[format].label}</span>
+                  <span className="text-muted-foreground block">{EXPORT_FORMATS[format].hint}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      <div className="flex justify-end gap-2 border-t px-5 py-3">
+        {prepared ? (
+          <Button variant="ghost" disabled={Boolean(busy)} onClick={() => void prepare(true)}>
+            Take the pictures again
+          </Button>
+        ) : (
+          <Button disabled={Boolean(busy)} onClick={() => void prepare(false)}>
+            {busy && <Loader2Icon className="animate-spin" />}
+            Take the pictures
+          </Button>
+        )}
+      </div>
+    </>
+  );
+}
+
+function CheckForm({ report, onClose }: { report: Entity; onClose: () => void }) {
+  const { mutate } = useCatalog();
+  const [found, setFound] = useState<{ result: CheckResult; link: Parameters<typeof draftRows>[1] }>();
+  const [error, setError] = useState<string>();
+  const [ticked, setTicked] = useState(new Set<string>());
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    let current = true;
+    reportStructure(report.url ?? "")
+      .then(({ link, pages }) => current && setFound({ link, result: checkReport(report, pages) }))
+      .catch((reason: unknown) => current && setError(errorText(reason)));
+    return () => {
+      current = false;
+    };
+  }, [report]);
+
+  if (error) return <p className="text-destructive px-5 py-4 text-sm">{error}</p>;
+  if (!found)
+    return (
+      <p className="text-muted-foreground flex items-center gap-2 px-5 py-10 text-sm">
+        <Loader2Icon className="size-4 animate-spin" /> Reading the report in Power BI…
+      </p>
+    );
+
+  const { pages, removed, undescribed, withoutUrl } = found.result;
+  const tick = (ids: string[], on: boolean) =>
+    setTicked((before) => {
+      const next = new Set(before);
+      for (const id of ids) on ? next.add(id) : next.delete(id);
+      return next;
+    });
+  const rows = draftRows(report, found.link, pages, ticked);
+  const count = (rows.page?.length ?? 0) + (rows.visual?.length ?? 0);
+  const save = async () => {
+    setSaving(true);
+    const ok = await mutate(
+      (wb) => {
+        for (const [table, list] of Object.entries(rows) as [TableName, Row[]][]) addEntities(wb, table, list);
+      },
+      `Added ${count} draft${count > 1 ? "s" : ""}`,
+    );
+    setSaving(false);
+    if (ok) onClose();
+  };
+
+  return (
+    <>
+      <div className="flex min-h-0 scrollbar-thin flex-col gap-5 overflow-y-auto px-5 py-4 text-sm">
+        {!pages.length && !removed.length && !undescribed.length && !withoutUrl.length && (
+          <p>The catalog describes everything this report has.</p>
+        )}
+        {pages.length > 0 && (
+          <section>
+            <h3 className="font-medium">New in Power BI</h3>
+            <p className="text-muted-foreground mb-2">
+              Tick what to add as a draft. The visuals go in a section named “{NEW_SECTION}”.
+            </p>
+            <ul className="flex flex-col gap-3">
+              {pages.map((page) => (
+                <NewPage key={page.id} page={page} ticked={ticked} tick={tick} />
+              ))}
+            </ul>
+          </section>
+        )}
+        <Elements
+          title="No longer in Power BI"
+          hint="Nothing is deleted for you: correct their url, or delete them."
+          entities={removed}
+          onOpen={onClose}
+        />
+        <Elements title="Without a description" entities={undescribed} onOpen={onClose} />
+        <Elements
+          title="Without a url"
+          hint="They cannot be checked nor framed in the guides."
+          entities={withoutUrl}
+          onOpen={onClose}
+        />
+      </div>
+      <div className="flex justify-end gap-2 border-t px-5 py-3">
+        <Button variant="ghost" onClick={onClose}>
+          Close
+        </Button>
+        {pages.length > 0 && (
+          <Button disabled={!count || saving} onClick={() => void save()}>
+            {saving && <Loader2Icon className="animate-spin" />}
+            {count ? `Add ${count} to Excel` : "Add to Excel"}
+          </Button>
+        )}
+      </div>
+    </>
+  );
+}
+
+function NewPage(props: { page: CheckedPage; ticked: Set<string>; tick: (ids: string[], on: boolean) => void }) {
+  const { page, ticked, tick } = props;
+  const ids = [...(page.entity ? [] : [page.id]), ...page.visuals.map((visual) => visual.id)];
+  const box = "accent-foreground size-4 shrink-0";
+  return (
+    <li>
+      <label className="flex items-center gap-2.5 font-medium">
+        <input
+          type="checkbox"
+          className={box}
+          checked={ids.every((id) => ticked.has(id))}
+          onChange={(event) => tick(ids, event.target.checked)}
+        />
+        {page.name}
+        <span className="text-muted-foreground text-xs font-normal">
+          {[!page.entity && "new page", page.hidden && "hidden"].filter(Boolean).join(", ")}
+        </span>
+      </label>
+      <ul className="mt-1 ml-6.5 flex flex-col gap-1">
+        {page.visuals.map((visual) => (
+          <li key={visual.id}>
+            <label className="flex items-center gap-2.5">
+              <input
+                type="checkbox"
+                className={box}
+                checked={ticked.has(visual.id)}
+                onChange={(event) => tick([visual.id], event.target.checked)}
+              />
+              {visual.title || "No title"}
+              <span className="text-muted-foreground font-mono text-xs">{visual.type}</span>
+            </label>
+          </li>
+        ))}
+      </ul>
+    </li>
+  );
+}
+
+function Elements(props: { title: string; hint?: string; entities: Entity[]; onOpen: () => void }) {
+  const navigate = useNavigate();
+  if (!props.entities.length) return null;
+  return (
+    <section>
+      <h3 className="font-medium">
+        {props.title} · {props.entities.length}
+      </h3>
+      {props.hint && <p className="text-muted-foreground">{props.hint}</p>}
+      <ul className="mt-1">
+        {props.entities.map((entity) => (
+          <li key={entity.key}>
+            <button
+              type="button"
+              className="hover:bg-muted w-full rounded-md px-2 py-1 text-left"
+              onClick={() => {
+                const link = linkTo(entity);
+                props.onOpen();
+                void navigate({ to: "/$scope", params: link.params, search: link.search });
+              }}
+            >
+              {pathOf(entity)
+                .slice(1)
+                .map((part) => part.name)
+                .join(" › ")}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

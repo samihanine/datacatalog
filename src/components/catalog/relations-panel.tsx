@@ -73,7 +73,7 @@ export function RelationsPanel({ catalog, entity }: { catalog: Catalog; entity: 
                         to="/$scope"
                         params={link.params}
                         search={link.search}
-                        title={item.summary}
+                        title={item.description}
                         className="flex min-w-0 flex-1 items-center gap-2.5 px-2 py-1.5 text-sm"
                       >
                         <EntityIcon entity={item} className="size-6" />
