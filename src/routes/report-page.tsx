@@ -16,6 +16,7 @@ import { VisualEmbed } from "@/components/catalog/power-bi-embed";
 import { type RelatedItem, RelatedList, RoleBadge } from "@/components/catalog/relation-list";
 import { type Clicked, ReportFrame } from "@/components/catalog/report-frame";
 import { ReportPicker } from "@/components/catalog/report-picker";
+import { SidePanel } from "@/components/catalog/side-panel";
 import { Button } from "@/components/ui/button";
 import { useServer } from "@/lib/server";
 
@@ -71,14 +72,15 @@ function Report({ report, reports, url }: { report: Entity; reports: Entity[]; u
 
   return (
     <main className="flex min-h-0 flex-1 flex-col lg:flex-row">
-      <aside className="flex max-h-[45%] min-h-0 shrink-0 flex-col border-b lg:max-h-none lg:w-1/3 lg:border-r lg:border-b-0">
-        <div className="border-b p-3">
+      <SidePanel
+        header={
           <ReportPicker
             names={reports.map((other) => other.name)}
             value={report.name}
             onPick={(name) => void navigate({ to: "/report", search: { name }, replace: true })}
           />
-        </div>
+        }
+      >
         <div
           ref={panel}
           aria-live="polite"
@@ -113,7 +115,7 @@ function Report({ report, reports, url }: { report: Entity; reports: Entity[]; u
             </>
           )}
         </div>
-      </aside>
+      </SidePanel>
       <div className="min-h-0 min-w-0 flex-1">
         <ReportFrame url={url} onClicked={setClicked} onReport={setEmbedded} />
       </div>
@@ -128,7 +130,7 @@ const itemOf = (entity: Entity, role?: string, place = parentsOf(entity)): Relat
   place,
 });
 
-/** The visual that was clicked: itself alone, what the catalog says of it, its fields, what it is related to. */
+/** The visual that was clicked: itself alone as in the report, what the catalog says of it, its fields, what it is related to. */
 function VisualPanel(props: {
   report: Entity;
   url: string;
@@ -148,11 +150,14 @@ function VisualPanel(props: {
       const found = (await page?.getVisuals())?.find((v) => v.name === visual.id);
       if (!found) return { uses: [] };
       const { width, height } = found.layout;
-      return { uses: visualUses(await readVisual(found), found.type), type: found.type, size: { width, height } };
+      const known = { type: found.type, size: { width, height } };
+      // Its fields take longer to read: the visual is shown meanwhile.
+      if (current) setRead({ uses: [], ...known });
+      return { ...known, uses: visualUses(await readVisual(found), found.type) };
     };
     ask().then(
       (answer) => current && setRead(answer),
-      () => current && setRead({ uses: [] }),
+      () => current && setRead((now) => now ?? { uses: [] }),
     );
     return () => {
       current = false;
@@ -215,6 +220,15 @@ function VisualPanel(props: {
           </span>
         )}
       </div>
+      {link && pageId && read?.size && (
+        <section className="bg-card shrink-0 overflow-hidden rounded-xl border">
+          <VisualEmbed
+            url={linkUrl({ ...link, page: pageId, visual: visual.id })}
+            size={read.size}
+            slicer={read.type === "slicer"}
+          />
+        </section>
+      )}
       {described.map((entity) => (
         <Sheet key={entity.key} entity={entity} />
       ))}
@@ -222,11 +236,6 @@ function VisualPanel(props: {
         <p className="bg-muted/60 text-muted-foreground rounded-lg p-3 text-sm">
           This visual is not described in the catalog yet.
         </p>
-      )}
-      {link && pageId && read && (
-        <section className="bg-card rounded-xl border p-3">
-          <VisualEmbed url={linkUrl({ ...link, page: pageId, visual: visual.id })} size={read.size} />
-        </section>
       )}
       <Card title="Fields" items={[...fields.values()]} />
       <Card title="Relations" items={[...related.values()]} />

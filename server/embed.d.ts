@@ -42,6 +42,10 @@ interface EmbeddedReport {
   getVisualDescriptor?(): Promise<EmbeddedVisual>;
   updateFilters(operation: number, filters: unknown[]): Promise<void>;
   setAccessToken(token: string): Promise<void>;
+  updateSettings(settings: { layoutType?: number; customLayout?: { displayOption: number } }): Promise<void>;
+  /** 1: the page at its real size. */
+  getZoom(): Promise<number>;
+  setZoom(zoom: number): Promise<void>;
   bookmarksManager: { capture(): Promise<{ state: string }>; applyState(state: string): Promise<void> };
 }
 

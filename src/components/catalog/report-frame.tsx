@@ -1,5 +1,7 @@
 import { DECOR_TYPES } from "@shared/guide";
+import { useState } from "react";
 import { EmbedPlace, usePowerBi } from "./power-bi-embed";
+import { FIT_WIDTH, ReportZoom } from "./report-zoom";
 
 /** What was clicked in the report: a page, or a visual of a page. */
 export interface Clicked {
@@ -9,7 +11,7 @@ export interface Clicked {
 
 const WHOLE = JSON.stringify({
   type: "report",
-  settings: { panes: { filters: { visible: true, expanded: false }, pageNavigation: { visible: true } } },
+  settings: { panes: { filters: { visible: true, expanded: false }, pageNavigation: { visible: true } }, ...FIT_WIDTH },
 });
 
 /** A Power BI report, as in Power BI, saying what is clicked in it. */
@@ -18,6 +20,7 @@ export function ReportFrame(props: {
   onClicked: (clicked: Clicked) => void;
   onReport: (report: EmbeddedReport) => void;
 }) {
+  const [report, setReport] = useState<EmbeddedReport>();
   const embed = usePowerBi(props.url, WHOLE, (report) => {
     const tell = ({ detail }: EmbedEvent) => {
       const page = detail?.newPage ?? detail?.page;
@@ -29,6 +32,7 @@ export function ReportFrame(props: {
         visual: visual && { id: visual.name, name: visual.title || "This visual" },
       });
     };
+    setReport(report);
     props.onReport(report);
     void report.getPages().then(
       (pages) => {
@@ -42,5 +46,10 @@ export function ReportFrame(props: {
     report.on("visualClicked", tell);
     report.on("dataSelected", tell);
   });
-  return <EmbedPlace {...embed} waiting="Opening the report…" className="size-full" />;
+  return (
+    <div className="relative size-full">
+      <EmbedPlace {...embed} waiting="Opening the report…" className="size-full" />
+      {report && embed.state === "shown" && <ReportZoom report={report} place={embed.place} />}
+    </div>
+  );
 }

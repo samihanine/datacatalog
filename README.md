@@ -189,7 +189,8 @@ own, without the portal around it.
 - **Previews**: a page, a section (its numbered frames) or a visual, pictured by a headless Edge or Chrome. The places
   of the frames are read in Power BI: a visual that moves is followed, nothing is typed.
 - **Report page** (the chart button next to the settings): the report itself, and beside it what the catalog says of the
-  visual you click. It can be switched off in the settings.
+  visual you click, under the visual itself, scaled down from its size in the report. The panel is resized by its edge
+  or folded; the report opens at the width there is, and has its zoom. It can be switched off in the settings.
 - **Check against Power BI** (on a report): the pages and visuals Power BI has and the catalog does not, those that no
   longer exist, those without a description or a url. Tick what to add as drafts; nothing is deleted for you.
 - **User guide** (on a report): takes the pictures, says what to look at (a visual not found, a section too tall to

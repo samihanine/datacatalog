@@ -1,7 +1,7 @@
 import { parseFilters, powerBiFilters } from "@shared/filters";
 import { parseLink } from "@shared/links";
 import { Loader2Icon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { loadPowerBi, reportEmbed } from "@/lib/server";
 import { cn } from "@/lib/utils";
 
@@ -71,22 +71,28 @@ export function usePowerBi(url: string, config: string | undefined, onReport?: (
   return { place, state };
 }
 
+type EmbedPlaceProps = ReturnType<typeof usePowerBi> & { waiting: string; className?: string; style?: CSSProperties };
+
 /** The place of an embed, with what to wait for or what went wrong over it. */
-export function EmbedPlace(props: ReturnType<typeof usePowerBi> & { waiting: string; className?: string }) {
-  const { place, state, waiting, className } = props;
+export function EmbedPlace({ place, state, waiting, className, style }: EmbedPlaceProps) {
   return (
-    <div className={cn("relative bg-white", className)}>
+    <div className={cn("relative bg-white", className)} style={style}>
       <div ref={place} className="size-full [&_iframe]:border-0" />
-      {state !== "shown" && (
-        <div className="bg-background text-muted-foreground absolute inset-0 flex items-center justify-center gap-2 p-6 text-center text-sm">
-          {state === "loading" ? (
-            <>
-              <Loader2Icon className="size-4 animate-spin" /> {waiting}
-            </>
-          ) : (
-            state.error
-          )}
-        </div>
+      <EmbedState state={state} waiting={waiting} />
+    </div>
+  );
+}
+
+function EmbedState({ state, waiting }: Pick<EmbedPlaceProps, "state" | "waiting">) {
+  if (state === "shown") return null;
+  return (
+    <div className="bg-background text-muted-foreground absolute inset-0 flex items-center justify-center gap-2 overflow-auto p-2 text-center text-sm">
+      {state === "loading" ? (
+        <>
+          <Loader2Icon className="size-4 animate-spin" /> {waiting}
+        </>
+      ) : (
+        state.error
       )}
     </div>
   );
@@ -99,19 +105,43 @@ const filtersOf = (text: string) => {
   return filters.length ? { filters: { allPages: { operation: 3, filters: powerBiFilters(filters) } } } : {};
 };
 
-/** Room for the list of a slicer to open, whatever the size of the visual on its page. */
-const [LOWEST, HIGHEST] = [260, 460];
+/** Room for the list of a slicer to open, and the most a preview takes of the height (px on screen). */
+const [SLICER_ROOM, HIGHEST] = [260, 640];
 
-/** One visual, alone and live. `size`: its size on its page, when it is known. */
-export function VisualEmbed(props: { url: string; size?: { width: number; height: number }; filters?: string }) {
-  const { url, size, filters = "" } = props;
+/**
+ * One visual, alone and live. `size`: its size on its page, when it is known: the visual is drawn at that size, then
+ * scaled down to the width there is, so it keeps the look it has in the report (nothing cut, the texts in proportion).
+ */
+export function VisualEmbed(props: {
+  url: string;
+  size?: { width: number; height: number };
+  slicer?: boolean;
+  filters?: string;
+}) {
+  const { url, size, slicer, filters = "" } = props;
   const link = parseLink(url);
-  const [width, setWidth] = useState(0);
-  const height = size
-    ? Math.round(Math.min(HIGHEST, Math.max(LOWEST, (width * size.height) / Math.max(1, size.width))))
-    : 400;
-  // Power BI draws the visual at the size it is given at the start.
-  const config = width
+  const outer = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState(0);
+  // Without its size, the visual takes the width it is given first.
+  const [first, setFirst] = useState(0);
+  useEffect(() => {
+    const element = outer.current;
+    if (!element) return;
+    const observer = new ResizeObserver(() => {
+      const width = element.clientWidth;
+      // A folded panel has no width: the visual keeps what it had.
+      if (!width) return;
+      setRoom(width);
+      setFirst((now) => now || width);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  const width = Math.round(size?.width || first);
+  const height = Math.round(size ? Math.max(size.height, slicer ? SLICER_ROOM : 0) : 400);
+  const scale = size && width ? Math.min(1, room / width, HIGHEST / height) : 1;
+  const config = room
     ? JSON.stringify({
         type: "visual",
         pageName: link?.page,
@@ -123,11 +153,22 @@ export function VisualEmbed(props: { url: string; size?: { width: number; height
       })
     : undefined;
   const embed = usePowerBi(url, config);
-  const { place } = embed;
-  useEffect(() => setWidth(place.current?.clientWidth ?? 0), [place]);
   return (
-    <div style={{ height }}>
-      <EmbedPlace {...embed} waiting="Opening the visual…" className="size-full" />
+    <div ref={outer} className="relative overflow-hidden" style={{ height: height * scale }}>
+      <EmbedPlace
+        place={embed.place}
+        // What is waited for is said over the visual, not scaled with it.
+        state="shown"
+        waiting=""
+        className="absolute top-0 origin-top-left"
+        style={{
+          width: size ? width : "100%",
+          height,
+          left: size ? Math.max(0, (room - width * scale) / 2) : 0,
+          transform: scale < 1 ? `scale(${scale})` : undefined,
+        }}
+      />
+      <EmbedState state={embed.state} waiting="Opening the visual…" />
     </div>
   );
 }

@@ -107,7 +107,13 @@ function fakeLibrary(reports: Record<string, DemoPage[]>) {
   window.powerbi = {
     reset() {},
     embed(element, options) {
-      const { id, pageName, visualName } = options as { id: string; pageName?: string; visualName?: string };
+      const { id, pageName, visualName, settings } = options as {
+        id: string;
+        pageName?: string;
+        visualName?: string;
+        settings?: { customLayout?: { displayOption: number } };
+      };
+      let wide = settings?.customLayout?.displayOption === 1;
       // One visual asked for: a page as large as its place, with nothing else on it.
       const alone = (page: DemoPage): DemoPage => ({
         ...page,
@@ -130,6 +136,8 @@ function fakeLibrary(reports: Record<string, DemoPage[]>) {
       };
       let active = Math.max(0, pages?.findIndex((page) => page.name === pageName) ?? 0);
       let filters: unknown[] = [];
+      let zoom = 0; // 0: as wide as the place
+      const fitting = () => element.clientWidth / (pages?.[active]?.size.width ?? 1);
       const frame = document.createElement("iframe");
       frame.style.cssText = "border:0;width:100%;height:100%;display:block";
       frame.src = "about:blank#reportEmbed";
@@ -138,8 +146,9 @@ function fakeLibrary(reports: Record<string, DemoPage[]>) {
         const page = pages?.[active];
         const body = frame.contentDocument?.body;
         if (!page || !body) return;
-        const k = Math.min(element.clientWidth / page.size.width, element.clientHeight / page.size.height);
-        body.style.cssText = "margin:0;background:#fff;font-family:sans-serif;overflow:hidden";
+        const whole = Math.min(fitting(), element.clientHeight / page.size.height);
+        const k = visualName || !wide ? whole : zoom || fitting();
+        body.style.cssText = `margin:0;background:#fff;font-family:sans-serif;overflow:${wide ? "auto" : "hidden"}`;
         body.innerHTML = visualName
           ? "<i></i>"
           : `<div style="position:absolute;left:${20 * k}px;top:${20 * k}px;font-size:${24 * k}px">${page.displayName}${filters.length ? ` <small style="color:#888">(${filters.length} filter)</small>` : ""}</div>`;
@@ -217,6 +226,16 @@ function fakeLibrary(reports: Record<string, DemoPage[]>) {
         getFilters: async () => [{ target: { table: "crm.opportunity", column: "crm.opportunity.owner" } }],
         async updateFilters(_operation, next) {
           filters = next;
+          draw();
+        },
+        async updateSettings(next) {
+          wide = next.customLayout?.displayOption === 1;
+          zoom = 0;
+          draw();
+        },
+        getZoom: async () => zoom || fitting(),
+        async setZoom(next) {
+          zoom = next;
           draw();
         },
         async setAccessToken() {},
