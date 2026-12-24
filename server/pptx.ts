@@ -765,7 +765,7 @@ function inside(box: Box, size: { w: number; h: number }): Box {
 const IMAGES = join(import.meta.dir, "..", "images");
 
 /** A picture by its name: of the workbook, else of the `images/` folder, kept on this computer only. */
-export async function localPicture(guide: Guide, name: string): Promise<Uint8Array | undefined> {
+export async function localPicture(guide: Pick<Guide, "images">, name: string): Promise<Uint8Array | undefined> {
   if (!/^[\w.-]+\.png$/i.test(name)) return undefined;
   const kept = guide.images[name];
   const file = Bun.file(join(IMAGES, name));

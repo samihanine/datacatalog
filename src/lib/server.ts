@@ -126,13 +126,32 @@ export interface Prepared {
   sections: number;
 }
 
+type OnStep = (step: { done: number; total: number; label: string }) => void;
+
 /** Takes every picture of a guide, saying where it is. */
-export async function prepareGuide(
-  guide: Guide,
-  refresh: boolean,
-  onStep: (step: { done: number; total: number; label: string }) => void,
-): Promise<Prepared> {
-  const response = await request("/api/guide/prepare", { guide, refresh });
+export const prepareGuide = (guide: Guide, refresh: boolean, onStep: OnStep) =>
+  follow<Prepared>("/api/guide/prepare", { guide, refresh }, onStep);
+
+export interface ExportedCatalog {
+  blob: Blob;
+  warnings: string[];
+  /** The reports that could not be pictured. */
+  missing: string[];
+}
+
+/** The app as one file, with the pictures of several reports. */
+export async function exportCatalog(guides: Guide[], source: ViewerSource, onStep: OnStep): Promise<ExportedCatalog> {
+  const { id, ...said } = await follow<{ id: string; warnings: string[]; missing: string[] }>(
+    "/api/catalog/export",
+    { guides, source },
+    onStep,
+  );
+  return { ...said, blob: await (await request(`/api/files/${id}`)).blob() };
+}
+
+/** Runs a long work of the server, which says where it is until its result. */
+async function follow<T>(path: string, body: unknown, onStep: OnStep): Promise<T> {
+  const response = await request(path, body);
   const reader = response.body?.getReader();
   const decoder = new TextDecoder();
   let rest = "";
@@ -144,7 +163,7 @@ export async function prepareGuide(
     rest = lines.pop() ?? "";
     for (const line of lines) {
       const message = JSON.parse(line) as {
-        result?: Prepared;
+        result?: T;
         error?: string;
         done?: number;
         total: number;

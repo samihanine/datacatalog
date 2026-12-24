@@ -102,7 +102,7 @@ export const EXPORT_FORMATS: Record<ExportFormat, { label: string; hint: string 
   html: { label: "Web page, pictures", hint: "One HTML file: contents, search, clickable frames. No licence needed." },
   "html-app": {
     label: "Web page, like this app",
-    hint: "One HTML file to browse as here: this report with its pictures, the glossary, the dictionary. Read only.",
+    hint: "One HTML file to browse as here: this report with its pictures, its dataset, the glossary. Read only.",
   },
 };
 

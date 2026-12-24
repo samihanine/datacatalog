@@ -9,7 +9,7 @@ import { parseDatasetLink, parseLink } from "@shared/links";
 import type { ViewerSource } from "@shared/viewer";
 import { authStatus, SignInRequired, signIn, signOut } from "./auth";
 import { embedUrl, engine, reportStructure } from "./capture";
-import { buildSections, exportGuide, refreshGuide } from "./guide";
+import { buildSections, exportCatalog, exportGuide, refreshGuide } from "./guide";
 import { reportInfo } from "./live";
 import { readDataset } from "./model";
 import { portalUrl } from "./portal";
@@ -70,6 +70,9 @@ function steps<T>(work: (step: (done: number, total: number, label: string) => v
   );
 }
 
+/** The last file written by a long work: too large for its lines of JSON, it is asked for apart, once. */
+const written = new Map<string, string>();
+
 async function api(request: Request, path: string): Promise<Response> {
   const route = `${request.method} ${path}`;
   const picture = /^GET \/api\/pictures\/([0-9a-f]+)\.png$/.exec(route)?.[1];
@@ -80,6 +83,14 @@ async function api(request: Request, path: string): Promise<Response> {
           headers: { "Content-Type": "image/png", "Cache-Control": "private, max-age=3600" },
         })
       : new Response("Not found", { status: 404 });
+  }
+  const file = /^GET \/api\/files\/([0-9a-f-]+)$/.exec(route)?.[1];
+  if (file) {
+    const html = written.get(file);
+    written.delete(file);
+    return html === undefined
+      ? Response.json({ error: "This file is no longer there. Export it again." }, { status: 404 })
+      : new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
   }
   switch (route) {
     // A plain link of the app: it always leads somewhere, and only to Power BI.
@@ -141,6 +152,16 @@ async function api(request: Request, path: string): Promise<Response> {
         if (refresh) await refreshGuide(guide);
         const { sections, warnings } = await buildSections(guide, step);
         return { warnings, pictured: sections.filter((s) => s.view).length, sections: sections.length };
+      });
+    }
+    case "POST /api/catalog/export": {
+      const { guides, source } = (await request.json()) as { guides: Guide[]; source: ViewerSource };
+      return steps(async (step) => {
+        const { html, ...said } = await exportCatalog(guides, source, step);
+        const id = crypto.randomUUID();
+        written.clear();
+        written.set(id, html);
+        return { id, ...said };
       });
     }
     case "POST /api/guide/export": {

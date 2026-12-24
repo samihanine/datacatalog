@@ -5,11 +5,11 @@ import { motion } from "motion/react";
 import { useCatalog } from "@/catalog/catalog-context";
 import { SCOPE_ICONS } from "@/catalog/icons";
 import { lastLocation } from "@/catalog/last-location";
-import { ENTITY_TABLES, TABS } from "@/catalog/schema";
+import { ENTITY_TABLES } from "@/catalog/schema";
 import { useSettings } from "@/catalog/settings";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { viewer } from "@/lib/viewer";
+import { shownTabs, viewer } from "@/lib/viewer";
 import { BrandMark } from "./brand";
 
 const tabClass = (active: boolean) =>
@@ -42,7 +42,7 @@ export function AppHeader({ onSearch }: { onSearch: () => void }) {
       </div>
 
       <nav className="flex min-w-0 scrollbar-thin items-center justify-center overflow-x-auto">
-        {TABS.map((scope) => {
+        {shownTabs.map((scope) => {
           const Icon = SCOPE_ICONS[scope.id];
           const active = pathname === `/${scope.id}`;
           return (

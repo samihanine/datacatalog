@@ -6,7 +6,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import JSZip from "jszip";
 import { closeBrowser, reportStructure } from "../server/capture";
-import { buildSections, exportGuide } from "../server/guide";
+import { buildSections, exportCatalog, exportGuide } from "../server/guide";
 import { EXPORT_FORMATS, type ExportFormat, PPTX_SLIDES, type PptxSlide } from "../shared/guide";
 import { parseLink } from "../shared/links";
 import type { ViewerFile } from "../shared/viewer";
@@ -14,7 +14,7 @@ import type { CatalogData } from "../src/catalog/excel";
 import { guideOf } from "../src/catalog/guide";
 import { buildCatalog } from "../src/catalog/model";
 import { SAMPLE_DATA } from "../src/catalog/sample-data";
-import { viewerSource } from "../src/catalog/viewer";
+import { aboutReport, viewerSource } from "../src/catalog/viewer";
 import { standIn } from "./demo";
 
 const expect = (what: string, ok: boolean) => {
@@ -68,6 +68,8 @@ expect(
     "commerce.order.ordered_at|axis| commerce.order.net_amount|value|Net amount commerce.order.unknown|tooltip|",
 );
 
+const writtenIn = (html: string) =>
+  JSON.parse(/<script type="application\/json" id="datacatalog">(.*?)<\/script>/.exec(html)?.[1] ?? "{}") as ViewerFile;
 const count = async (file: Buffer, pattern: RegExp) =>
   Object.keys((await JSZip.loadAsync(file)).files).filter((path) => pattern.test(path)).length;
 for (const format of Object.keys(EXPORT_FORMATS) as ExportFormat[]) {
@@ -75,7 +77,7 @@ for (const format of Object.keys(EXPORT_FORMATS) as ExportFormat[]) {
     guide,
     format,
     undefined,
-    viewerSource(SAMPLE_DATA as CatalogData, report),
+    viewerSource(SAMPLE_DATA as CatalogData, aboutReport(catalog, report)),
   );
   await Bun.write(join(folder, `${format}.${extension}`), file);
   if (format === "html") {
@@ -87,9 +89,7 @@ for (const format of Object.keys(EXPORT_FORMATS) as ExportFormat[]) {
     );
   } else if (format === "html-app") {
     const html = file.toString();
-    const written = JSON.parse(
-      /<script type="application\/json" id="datacatalog">(.*?)<\/script>/.exec(html)?.[1] ?? "{}",
-    ) as ViewerFile;
+    const written = writtenIn(html);
     expect(
       "the app in a file loads nothing from elsewhere",
       !/<(?:script|link)[^>]*(?:src|href)="(?!data:)/.test(html),
@@ -116,5 +116,19 @@ for (const format of Object.keys(EXPORT_FORMATS) as ExportFormat[]) {
 const short = await exportGuide(guide, "pptx", { without: Object.keys(PPTX_SLIDES) as PptxSlide[], numbers: "gold" });
 const plain = sections.filter((s) => s.section.name !== "Top filters").length;
 expect("the slides switched off are left out", (await count(short.file, /^ppt\/slides\/slide\d+\.xml$/)) === plain + 1);
+// The whole catalog, with a report nobody can open.
+const all = [...catalog.roots.usage, ...catalog.roots.glossary, ...catalog.roots.dictionary].map(({ key }) => key);
+const guides = catalog.roots.usage.map((one) => guideOf(catalog, one));
+const closed = guides.at(-1);
+if (closed) closed.pages = broken.pages.map((one) => ({ ...one, url: undefined, sections: [] }));
+const whole = await exportCatalog(guides, viewerSource(SAMPLE_DATA as CatalogData, new Set(all)), () => undefined);
+await Bun.write(join(folder, "catalog.html"), whole.html);
+const inside = writtenIn(whole.html);
+expect("the whole catalog has every report", inside.data.report?.length === guides.length);
+expect(
+  "it has the pictures of several reports",
+  new Set(Object.keys(inside.pages).map((key) => JSON.parse(key)[0])).size > 1,
+);
+expect(`it says which report has no picture (${whole.missing.join()})`, whole.missing.join() === closed?.report.name);
 await closeBrowser();
 console.log(`Files in ${folder}`);

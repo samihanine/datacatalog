@@ -104,6 +104,9 @@ export const embedUrl = (link: PowerBiLink) => {
 };
 const keyOf = (link: PowerBiLink) => `${link.report}|${link.app ?? ""}|${link.group ?? ""}`;
 
+/** The report itself did not open: none of its pages can be pictured. */
+export class NotOpened extends Error {}
+
 async function openReport(link: PowerBiLink): Promise<OpenReport> {
   const [token, library] = await Promise.all([engine.token(), engine.library()]);
   const page = await newPage();
@@ -123,7 +126,7 @@ async function openReport(link: PowerBiLink): Promise<OpenReport> {
     };
   } catch (error) {
     await closePage(page).catch(() => undefined);
-    throw error;
+    throw new NotOpened(errorText(error));
   }
 }
 

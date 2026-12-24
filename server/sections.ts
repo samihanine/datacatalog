@@ -42,6 +42,8 @@ function pageShot(link: PowerBiLink, filters: string) {
   const key = JSON.stringify([link.report, link.app, link.group, link.page, filters]);
   const hit = shots.get(key);
   if (hit && Date.now() - hit.at < TTL) return hit.shot;
+  // The old ones are heavy, and would be taken again anyway.
+  for (const [old, { at }] of shots) if (Date.now() - at > TTL) shots.delete(old);
   const shot = capturePage(link, parseFilters(filters).filters);
   shots.set(key, { at: Date.now(), shot });
   const forget = () => {

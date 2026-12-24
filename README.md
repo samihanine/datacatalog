@@ -161,7 +161,9 @@ The gear in the header opens **Settings**, in tabs:
 - **Power BI**: the Microsoft sign-in, and **Add a report or a semantic model**. Paste its address: its pages and visuals,
   or its tables, columns and measures, become draft rows with empty texts. Pasted again, only what is new is added. A
   semantic model needs the Build permission; no data is read.
-- **User guides**: the files offered (PowerPoint with pictures, PowerPoint with live Power BI, web page, web page like the app, or none).
+- **Exports**: the whole catalog as one HTML file (choose its reports, domains and datasets, all ticked at first), and the
+  files a report's "User guide" button offers (PowerPoint with pictures, PowerPoint with live Power BI, web page, web page
+  like the app, or none).
 - **PowerPoint export**: the slides to leave out (filters pane, on-page filters, agenda…) and the color of the numbers.
 - **Images**: the pictures kept in the Excel file.
 - **AI prompt**: the instructions to give an AI with the Excel file: what each sheet holds, what is shown in the guides,
@@ -186,12 +188,16 @@ own, without the portal around it.
 - **User guide** (on a report): takes the pictures, says what to look at (a visual not found, a section too tall to
   be read…), then gives the files:
 
-| File                    | For                                                                                                                                                                                             |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| PowerPoint, pictures    | Everyone. Texts, frames and numbers are native and editable                                                                                                                                     |
-| PowerPoint, live        | Readers with access to the report: each visual is Microsoft's Power BI add-in, over a picture                                                                                                   |
-| Web page                | Everyone. One HTML file: contents, search, clickable frames, glossary terms                                                                                                                     |
-| Web page, like this app | Everyone. The app itself in one HTML file, read only: this report with its collection and its pictures, the whole glossary and the whole dictionary. No editor, settings, report page or export |
+| File                    | For                                                                                                                                                                                                  |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PowerPoint, pictures    | Everyone. Texts, frames and numbers are native and editable                                                                                                                                          |
+| PowerPoint, live        | Readers with access to the report: each visual is Microsoft's Power BI add-in, over a picture                                                                                                        |
+| Web page                | Everyone. One HTML file: contents, search, clickable frames, glossary terms                                                                                                                          |
+| Web page, like this app | Everyone. The app itself in one HTML file, read only: this report with its collection and its pictures, the dataset it is related to, the whole glossary. No editor, settings, report page or export |
+
+The dataset of a report comes from the `relation` sheet: the one the report is related to, else those of the fields its
+visuals show. The whole catalog (Settings › Exports) is the same file with several reports: one that cannot be pictured is
+named, and the others are there. In both, an empty tab is not shown and relations to what is left out are removed.
 
 In the live PowerPoint, the visuals are larger than in the other one: the add-in keeps a strip on the right for its folded
 filters, and draws a visual again at the size it has instead of shrinking it.

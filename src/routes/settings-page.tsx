@@ -35,8 +35,10 @@ import { useCatalog } from "@/catalog/catalog-context";
 import { deleteImage, saveImage } from "@/catalog/edit";
 import { aiPrompt } from "@/catalog/prompt";
 import { updateSettings, useSettings } from "@/catalog/settings";
+import { ExportForm } from "@/components/catalog/export-form";
 import { ImportForm } from "@/components/catalog/import-form";
 import { Button } from "@/components/ui/button";
+import { Modal } from "@/components/ui/modal";
 import { pickImage, readImage } from "@/lib/images";
 import { refreshServer, signIn, signOut, useServer } from "@/lib/server";
 import { setTheme, useTheme } from "@/lib/theme";
@@ -195,7 +197,7 @@ function PowerBiTab() {
 const TABS = {
   general: { label: "General", icon: SlidersHorizontalIcon, content: GeneralTab },
   "power-bi": { label: "Power BI", icon: ChartColumnIcon, content: PowerBiTab },
-  guides: { label: "User guides", icon: BookOpenIcon, content: GuidesTab },
+  guides: { label: "Exports", icon: BookOpenIcon, content: GuidesTab },
   powerpoint: { label: "PowerPoint export", icon: PresentationIcon, content: PowerPointTab },
   images: { label: "Images", icon: ImageIcon, content: ImagesTab },
   ai: { label: "AI prompt", icon: BotIcon, content: AiTab },
@@ -317,24 +319,51 @@ const FORMATS = Object.keys(EXPORT_FORMATS) as ExportFormat[];
 
 function GuidesTab() {
   const { exports } = useSettings();
+  const server = useServer();
+  const [open, setOpen] = useState(false);
   return (
-    <Section
-      title="User guides"
-      description="The files offered by the “User guide” button of a report. With none, the button is hidden."
-    >
-      {FORMATS.map((format) => (
-        <Toggle
-          key={format}
-          label={EXPORT_FORMATS[format].label}
-          hint={EXPORT_FORMATS[format].hint}
-          checked={exports.includes(format)}
-          // Kept in one order, whichever was switched on last.
-          onChange={(on) =>
-            updateSettings({ exports: FORMATS.filter((other) => (other === format ? on : exports.includes(other))) })
-          }
-        />
-      ))}
-    </Section>
+    <>
+      <Section
+        title="Whole catalog"
+        description="One HTML file to browse like this app, read only: the reports with their pictures, the domains and the datasets you choose."
+      >
+        {server.available === false ? (
+          <p className="bg-muted/60 text-muted-foreground rounded-lg p-3 text-sm">
+            The app is open without its server, which writes the file. Start it with{" "}
+            <code className="font-mono">bun run start</code>.
+          </p>
+        ) : (
+          <Button variant="outline" className="w-fit" onClick={() => setOpen(true)}>
+            <DownloadIcon /> Export the catalog
+          </Button>
+        )}
+        <Modal
+          open={open}
+          onOpenChange={setOpen}
+          title="Export the catalog"
+          description="One HTML file, read only. Untick what to leave out."
+        >
+          <ExportForm />
+        </Modal>
+      </Section>
+      <Section
+        title="User guides"
+        description="The files offered by the “User guide” button of a report. With none, the button is hidden."
+      >
+        {FORMATS.map((format) => (
+          <Toggle
+            key={format}
+            label={EXPORT_FORMATS[format].label}
+            hint={EXPORT_FORMATS[format].hint}
+            checked={exports.includes(format)}
+            // Kept in one order, whichever was switched on last.
+            onChange={(on) =>
+              updateSettings({ exports: FORMATS.filter((other) => (other === format ? on : exports.includes(other))) })
+            }
+          />
+        ))}
+      </Section>
+    </>
   );
 }
 

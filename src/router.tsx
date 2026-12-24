@@ -1,7 +1,7 @@
 import { createHashHistory, createRootRoute, createRoute, createRouter, redirect } from "@tanstack/react-router";
 import { type Selection, validateSelection } from "@/catalog/navigation";
 import { isScopeId } from "@/catalog/schema";
-import { viewer } from "@/lib/viewer";
+import { firstScope, shownTabs, viewer } from "@/lib/viewer";
 import { ReportPage } from "@/routes/report-page";
 import { RootLayout } from "@/routes/root-layout";
 import { ScopePage } from "@/routes/scope-page";
@@ -14,9 +14,10 @@ const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",
   beforeLoad: () => {
-    // An exported file opens on its report.
-    if (viewer) throw redirect({ to: "/$scope", params: { scope: "usage" }, search: { l1: viewer.name } });
-    throw redirect({ to: "/$scope", params: { scope: "glossary" }, search: {} });
+    // An exported file opens on its report, or on its collections when it has several.
+    const [report, ...others] = viewer?.data.report ?? [];
+    const search = others.length ? {} : { l1: report?.report_name };
+    throw redirect({ to: "/$scope", params: { scope: viewer ? firstScope : "glossary" }, search });
   },
 });
 
@@ -33,6 +34,7 @@ export const scopeRoute = createRoute({
     // The address the collections had when they were a tab.
     if (params.scope === "collections")
       throw redirect({ to: "/$scope", params: { scope: "usage" }, search: { collection: (search as Selection).l1 } });
+    if (viewer && !shownTabs.some(({ id }) => id === params.scope)) throw redirect({ to: "/" });
     if (!isScopeId(params.scope)) throw redirect({ to: "/$scope", params: { scope: "glossary" }, search: {} });
   },
   component: ScopePage,

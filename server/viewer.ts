@@ -1,5 +1,5 @@
 /**
- * The app itself as one HTML file to read: the interface of the catalog, one report with its pictures, no server. The
+ * The app itself as one HTML file to read: the interface of the catalog, the chosen reports with their pictures, no server. The
  * empty app is built once by Vite, then the data are written in it.
  */
 import { stat } from "node:fs/promises";
@@ -55,15 +55,17 @@ export function withData(html: string, file: ViewerFile) {
   return `${html.slice(0, at)}<script type="application/json" id="${VIEWER_ID}">${json}</script>\n    ${html.slice(at)}`;
 }
 
-export async function viewerHtml(guide: Guide, sections: BuiltSection[], source: ViewerSource) {
-  const file: ViewerFile = { ...source, images: { ...source.images }, pages: {}, sections: {} };
-  const report = guide.report.name;
+type Pictures = Pick<ViewerFile, "pages" | "sections">;
 
+/** The pictures of a report's pages, and where its sections are on them. */
+export async function reportPictures(guide: Guide, sections: BuiltSection[]): Promise<Pictures> {
+  const made: Pictures = { pages: {}, sections: {} };
+  const report = guide.report.name;
   const shots = new Map<string, PageShot>();
   for (const { page, section, view } of sections) {
     if (!view) continue;
     shots.set(placeKey(report, page.name), view.shot);
-    file.sections[placeKey(report, page.name, section.name)] = { zone: view.zone, frames: view.frames };
+    made.sections[placeKey(report, page.name, section.name)] = { zone: view.zone, frames: view.frames };
   }
   // A page without sections has its picture too.
   for (const page of guide.pages) {
@@ -77,9 +79,19 @@ export async function viewerHtml(guide: Guide, sections: BuiltSection[], source:
   for (const [key, shot] of shots) {
     const { w, h } = shot.size;
     const [whole] = await cutOut(shot, [{ x: 0, y: 0, w, h }], "image/webp");
-    if (whole) file.pages[key] = { image: `data:image/webp;base64,${whole.data.toString("base64")}`, w, h };
+    if (whole) made.pages[key] = { image: `data:image/webp;base64,${whole.data.toString("base64")}`, w, h };
   }
+  return made;
+}
 
+/** The file, from its rows and the pictures of each of its reports. */
+export async function viewerHtml(source: ViewerSource, pictures: Pictures[]) {
+  const file: ViewerFile = {
+    images: { ...source.images },
+    pages: Object.assign({}, ...pictures.map(({ pages }) => pages)),
+    sections: Object.assign({}, ...pictures.map(({ sections }) => sections)),
+    data: {},
+  };
   // The links the readers can open, and the pictures of the `images/` folder, which they do not have.
   const rows = Object.values(source.data).flat();
   const open = await portalUrls(rows.map((row) => row.url));
@@ -91,7 +103,7 @@ export async function viewerHtml(guide: Guide, sections: BuiltSection[], source:
   );
   for (const name of new Set(rows.flatMap((row) => Object.values(row).flatMap(picturesOf)))) {
     if (file.images[name]) continue;
-    const data = await localPicture(guide, name);
+    const data = await localPicture({ images: {} }, name);
     if (data) file.images[name] = `data:image/png;base64,${Buffer.from(data).toString("base64")}`;
   }
   return withData(await emptyApp(), file);

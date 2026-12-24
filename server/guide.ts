@@ -3,12 +3,13 @@ import { parseFilters } from "@shared/filters";
 import { type ExportFormat, type Guide, PPTX_DEFAULTS, type PptxOptions } from "@shared/guide";
 import { type PowerBiLink, parseLink } from "@shared/links";
 import type { ViewerSource } from "@shared/viewer";
+import { NotOpened } from "./capture";
 import { guideHtml } from "./html";
 import { type LiveReport, liveReport } from "./live";
 import { portalUrls } from "./portal";
 import { type BuiltSection, guidePptx, scaleOf, tooTall } from "./pptx";
 import { refreshReport, sectionPage, sectionView } from "./sections";
-import { viewerHtml } from "./viewer";
+import { reportPictures, viewerHtml } from "./viewer";
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -21,11 +22,13 @@ export interface BuiltGuide {
 export async function buildSections(
   guide: Guide,
   onStep: (done: number, total: number, label: string) => void,
+  /** What only matters on a slide is said too. */
+  slides = true,
 ): Promise<BuiltGuide> {
   const all = guide.pages.flatMap((page) => page.sections.map((section) => ({ page, section })));
   const warnings = parseFilters(guide.report.filters).errors.map((line) => `This filter cannot be read: ${line}`);
   const sections: BuiltSection[] = [];
-  const failed = new Map<string, string>();
+  const failed = new Set<string>();
   for (const [i, { page, section }] of all.entries()) {
     onStep(i, all.length, `${page.name} › ${section.name}`);
     const say = (text: string) => warnings.push(`${page.name} › ${section.name}: ${text}`);
@@ -33,24 +36,25 @@ export async function buildSections(
     const link = sectionPage(request);
     const key = link ? `${link.report}/${link.page}` : "";
     if (!link) {
-      say("no Power BI address, its slide has no picture.");
+      say("no Power BI address, it has no picture.");
       sections.push({ page, section });
-    } else if (failed.has(key)) {
+    } else if (failed.has(key) || failed.has(link.report)) {
       sections.push({ page, section });
     } else {
       try {
         const view = await sectionView(request);
         view.warnings.forEach(say);
-        if (!section.visuals.length) say("no visual is described: the whole page is shown.");
-        if (tooTall(view.zone)) {
+        if (slides && !section.visuals.length) say("no visual is described: the whole page is shown.");
+        if (slides && tooTall(view.zone)) {
           const scale = Math.round(scaleOf(view.zone) * 100);
           say(`too tall, shown at ${scale} % of its real size. Split it into two sections to read it better.`);
         }
         sections.push({ page, section, view });
       } catch (error) {
-        // Said once for the page: its other sections would fail the same way.
-        failed.set(key, errorText(error));
-        warnings.push(`${page.name}: could not be pictured. ${errorText(error)}`);
+        // Said once for the page, or for the report that does not open: the rest would fail the same way.
+        const whole = error instanceof NotOpened;
+        failed.add(whole ? link.report : key);
+        warnings.push(`${whole ? "The report" : page.name}: could not be pictured. ${errorText(error)}`);
         sections.push({ page, section });
       }
     }
@@ -126,7 +130,7 @@ export async function exportGuide(
   }
   if (format === "html-app") {
     if (!source) throw new Error("The rows of the catalog are missing.");
-    const html = await viewerHtml(guide, sections, source);
+    const html = await viewerHtml(source, [await reportPictures(guide, sections)]);
     return { file: Buffer.from(html), type: "text/html; charset=utf-8", extension: "html" };
   }
   let live: Map<string, LiveReport> | undefined;
@@ -140,4 +144,39 @@ export async function exportGuide(
     type: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     extension: "pptx",
   };
+}
+
+/** The app as one file, with the pictures of several reports. A report that fails is told, and the others are there. */
+export async function exportCatalog(
+  guides: Guide[],
+  source: ViewerSource,
+  onStep: (done: number, total: number, label: string) => void,
+) {
+  const sizes = guides.map((guide) => guide.pages.reduce((sum, page) => sum + page.sections.length, 0));
+  const total = sizes.reduce((sum, size) => sum + size, 0) + 1;
+  const [warnings, missing, pictures]: [string[], string[], Awaited<ReturnType<typeof reportPictures>>[]] = [
+    [],
+    [],
+    [],
+  ];
+  let before = 0;
+  for (const [i, asked] of guides.entries()) {
+    const { name } = asked.report;
+    try {
+      const step = (done: number, _: number, label: string) =>
+        label && onStep(before + done, total, `${name} › ${label}`);
+      const built = await buildSections(asked, step, false);
+      warnings.push(...built.warnings.map((warning) => `${name} › ${warning}`));
+      const { guide, sections } = await withPortal(asked, built.sections);
+      const made = await reportPictures(guide, sections);
+      if (guide.pages.length && !Object.keys(made.pages).length) missing.push(name);
+      pictures.push(made);
+    } catch (error) {
+      missing.push(name);
+      warnings.push(`${name}: could not be pictured. ${errorText(error)}`);
+    }
+    before += sizes[i] ?? 0;
+  }
+  onStep(total - 1, total, "Writing the file");
+  return { html: await viewerHtml(source, pictures), warnings, missing };
 }

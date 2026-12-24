@@ -12,11 +12,13 @@ import { type Entity, pathOf } from "@/catalog/model";
 import { linkTo } from "@/catalog/navigation";
 import type { TableName } from "@/catalog/schema";
 import { useSettings } from "@/catalog/settings";
-import { viewerSource } from "@/catalog/viewer";
+import { aboutReport, viewerSource } from "@/catalog/viewer";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { exportGuide, type Prepared, prepareGuide, reportStructure, useServer } from "@/lib/server";
 import { downloadBlob } from "@/lib/utils";
+
+import { ProgressBar, type Step, Warnings } from "./export-progress";
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -70,11 +72,11 @@ function GuideForm({ report }: { report: Entity }) {
   const { catalog, readRows } = useCatalog();
   const { exports, pptx } = useSettings();
   const guide = useMemo(() => catalog && guideOf(catalog, report), [catalog, report]);
-  const [step, setStep] = useState<{ done: number; total: number; label: string }>();
+  const [step, setStep] = useState<Step>();
   const [prepared, setPrepared] = useState<Prepared>();
   const [busy, setBusy] = useState<ExportFormat | "prepare">();
   const [error, setError] = useState<string>();
-  if (!guide) return null;
+  if (!catalog || !guide) return null;
   const filters = report.row.filters;
 
   const prepare = async (refresh: boolean) => {
@@ -94,7 +96,12 @@ function GuideForm({ report }: { report: Entity }) {
     setError(undefined);
     try {
       const rows = format === "html-app" ? readRows() : undefined;
-      const { blob, extension } = await exportGuide(guide, format, pptx, rows && viewerSource(rows, report));
+      const { blob, extension } = await exportGuide(
+        guide,
+        format,
+        pptx,
+        rows && viewerSource(rows, aboutReport(catalog, report)),
+      );
       downloadBlob(blob, `${report.name.replace(/[\\/:*?"<>|]+/g, "-")} - ${FILE_NAMES[format]}.${extension}`);
     } catch (reason) {
       setError(errorText(reason));
@@ -121,19 +128,7 @@ function GuideForm({ report }: { report: Entity }) {
           )}
         </div>
 
-        {step && (
-          <div>
-            <div className="bg-muted h-1.5 overflow-hidden rounded-full">
-              <div
-                className="bg-foreground h-full transition-[width]"
-                style={{ width: `${(100 * step.done) / Math.max(1, step.total)}%` }}
-              />
-            </div>
-            <p className="text-muted-foreground mt-2">
-              {step.done + 1} of {step.total}: {step.label}
-            </p>
-          </div>
-        )}
+        {step && <ProgressBar step={step} />}
         {error && <p className="text-destructive">{error}</p>}
         {prepared && (
           <div>
@@ -141,16 +136,7 @@ function GuideForm({ report }: { report: Entity }) {
               {prepared.pictured} of {prepared.sections} sections pictured
               {prepared.warnings.length ? `, ${prepared.warnings.length} to look at` : ""}
             </p>
-            {prepared.warnings.length > 0 && (
-              <ul className="mt-2 flex flex-col gap-1.5">
-                {prepared.warnings.map((warning, i) => (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: a fixed list, where a text can come twice
-                  <li key={i} className="bg-muted/60 rounded-md px-3 py-2">
-                    {warning}
-                  </li>
-                ))}
-              </ul>
-            )}
+            <Warnings warnings={prepared.warnings} />
           </div>
         )}
         {prepared && (
