@@ -60,3 +60,28 @@ export function openUrl(value: string | undefined): string | undefined {
   const link = parseLink(first);
   return link?.visual ? linkUrl(link) : first;
 }
+
+/** A semantic model, in its workspace. */
+export interface DatasetLink {
+  dataset: string;
+  group?: string;
+}
+
+/** Reads the address of a semantic model: its details page, its lineage, its model view, its settings. */
+export function parseDatasetLink(url: string | undefined): DatasetLink | undefined {
+  const text = url?.trim() ?? "";
+  if (!/^https:\/\/([\w-]+\.)*powerbi\.com\//i.test(text) || parseLink(text)) return undefined;
+  const dataset = pick(
+    text,
+    new RegExp(`/(?:datasets|semanticmodels|dataset|modeling)/(${ID})`, "i"),
+    new RegExp(`[?&](?:datasetId|semanticModelId)=(${ID})`, "i"),
+  )?.toLowerCase();
+  if (!dataset) return undefined;
+  return {
+    dataset,
+    group: pick(text, new RegExp(`/groups/(${ID})`, "i"), new RegExp(`[?&]groupId=(${ID})`, "i"))?.toLowerCase(),
+  };
+}
+
+export const datasetUrl = ({ dataset, group }: DatasetLink) =>
+  `https://app.powerbi.com/groups/${group ?? "me"}/datasets/${dataset}/details`;

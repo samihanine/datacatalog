@@ -1,5 +1,5 @@
 /**
- * The Excel schema: 12 sheets, one table per sheet, starting in A1.
+ * The Excel schema: 14 sheets, one table per sheet, starting in A1.
  * Every reference column is named `<table>_name` and points to the `<table>_name` column of its sheet.
  */
 
@@ -17,8 +17,10 @@ export type TableName =
   | "visual"
   | "dataset"
   | "table"
-  | "field"
-  | "relation";
+  | "column"
+  | "measure"
+  | "relation"
+  | "image";
 
 export interface TableDef {
   name: TableName;
@@ -28,6 +30,8 @@ export interface TableDef {
   level?: Level;
   /** The column holding the parent's name (every level but the first). */
   parentColumn?: string;
+  /** What the rows hold is not the catalog's content (the pictures): no author, no status. */
+  plain?: boolean;
 }
 
 export const nameColumn = (table: string) => `${table}_name`;
@@ -39,6 +43,12 @@ export const TEXT_COLUMNS = ["kpis", "filter_pane", "contacts", "access", "suppo
 /** What the frame of a visual says, and its color in the guides (green, black, red). */
 export const VISUAL_TYPES = ["important", "default", "danger"];
 export const DEFAULT_VISUAL_TYPE = "default";
+
+/** What a glossary term is: a concept, something calculated, or an attribute with a finite list of values. */
+export const TERM_TYPES = ["Business Object", "KPI", "Ref Data"];
+export const DEFAULT_TERM_TYPE = "Business Object";
+/** The values of the `type` column, by table. */
+export const TYPES: Partial<Record<TableName, string[]>> = { term: TERM_TYPES, visual: VISUAL_TYPES };
 
 /** Columns every table ends with. */
 export const COMMON_COLUMNS = ["authors", "status", "comment", "links", "reliability", "flag"];
@@ -75,6 +85,7 @@ const BASE_TABLES: TableDef[] = [
       "domain_name",
       "category_name",
       "term_name",
+      "type",
       "description",
       "business_rules",
       "fr_synonyms",
@@ -131,7 +142,7 @@ const BASE_TABLES: TableDef[] = [
     columns: ["report_name", "page_name", "section_name", "description", "business_rules"],
   },
   {
-    // One numbered frame of a section: a visual, or several under one number.
+    // One visual of a section: one number and one frame of its slide.
     name: "visual",
     scope: "usage",
     level: 4,
@@ -161,14 +172,31 @@ const BASE_TABLES: TableDef[] = [
     columns: ["dataset_name", "table_name", "description", "business_rules"],
   },
   {
-    name: "field",
+    name: "column",
     scope: "dictionary",
     level: 3,
     parentColumn: "table_name",
     columns: [
       "dataset_name",
       "table_name",
-      "field_name",
+      "column_name",
+      "description",
+      "business_rules",
+      "fr_synonyms",
+      "en_synonyms",
+      "examples",
+    ],
+  },
+  {
+    // At the level of the columns, but directly under its dataset: a measure belongs to no table, only to a folder.
+    name: "measure",
+    scope: "dictionary",
+    level: 3,
+    parentColumn: "dataset_name",
+    columns: [
+      "dataset_name",
+      "measure_name",
+      "folder_path",
       "description",
       "business_rules",
       "formula",
@@ -182,24 +210,31 @@ const BASE_TABLES: TableDef[] = [
     name: "relation",
     columns: ["from_type", "from_path", "to_type", "to_path"],
   },
+  {
+    // Pictures added from the app, in base64: a cell holds 32,767 characters at most, so a picture takes several rows.
+    name: "image",
+    plain: true,
+    columns: ["image_name", "part", "data"],
+  },
 ];
 
 export const TABLES: TableDef[] = BASE_TABLES.map((table) => ({
   ...table,
-  columns: [...table.columns, ...COMMON_COLUMNS],
+  columns: table.plain ? table.columns : [...table.columns, ...COMMON_COLUMNS],
 }));
 
-/** Tables that are elements of a hierarchy (everything but the relation table). */
+/** Tables that are elements of a hierarchy (everything but the relations and the pictures). */
 export const ENTITY_TABLES = TABLES.filter((t) => t.scope);
 
 /**
  * Names are unique among siblings only, so an element is identified by its path. Every table holds the whole path of
- * the element it describes: a field has dataset_name, table_name and field_name. Relation tables hold the path of both
+ * the element it describes: a column has dataset_name, table_name and column_name. Relation tables hold the path of both
  * sides. This returns those columns, from level 1 down to the element itself.
  */
 export function pathColumns(table: TableName): string[] {
   const def = TABLES.find((t) => t.name === table);
   const scope = SCOPES.find((sc) => sc.levels.includes(table));
+  if (table === "measure") return ["dataset_name", "measure_name"];
   if (!def?.level || !scope) return [];
   return scope.levels.slice(0, def.level).map(nameColumn);
 }
@@ -261,15 +296,31 @@ export const SCOPES: ScopeDef[] = [
   {
     id: "dictionary",
     label: "Dictionary",
-    tagline: "Physical data: datasets, tables and fields.",
-    levels: ["dataset", "table", "field"],
-    labels: ["Datasets", "Tables", "Fields"],
-    singular: ["Dataset", "Table", "Field"],
+    tagline: "Physical data: datasets, their tables and columns, and their measures.",
+    levels: ["dataset", "table", "column"],
+    labels: ["Datasets", "Tables", "Columns"],
+    singular: ["Dataset", "Table", "Column"],
   },
 ];
 
-/** How many levels a hierarchy has. */
-export const depthOf = (scope: ScopeId) => SCOPE_BY_ID[scope].levels.length;
+/** Every kind of element of a hierarchy, the parents before their children. */
+export const tablesOf = (scope: ScopeId) => ENTITY_TABLES.filter((table) => table.scope === scope).map((t) => t.name);
+
+/** The kinds of elements directly under one: a dataset holds tables and measures. */
+export const childTables = (table: TableName) =>
+  ENTITY_TABLES.filter(
+    (child) => child.scope === TABLE_BY_NAME[table].scope && child.parentColumn === nameColumn(table),
+  ).map((child) => child.name);
+
+/** What an element of a table is called. */
+export const TABLE_LABELS = {
+  ...Object.fromEntries(
+    SCOPES.flatMap((scope) =>
+      scope.levels.map((table, i) => [table, { singular: scope.singular[i], plural: scope.labels[i] }]),
+    ),
+  ),
+  measure: { singular: "Measure", plural: "Measures" },
+} as Record<TableName, { singular: string; plural: string }>;
 
 export const SCOPE_BY_ID = Object.fromEntries(SCOPES.map((s) => [s.id, s])) as Record<ScopeId, ScopeDef>;
 

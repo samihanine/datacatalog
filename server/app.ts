@@ -3,11 +3,14 @@
  * Power BI reports, write the guides. It only answers this computer, and only pages it served.
  */
 import { join, normalize } from "node:path";
-import type { ExportFormat, Guide } from "@shared/guide";
-import { parseLink } from "@shared/links";
+import type { ExportFormat, Guide, PptxOptions } from "@shared/guide";
+import type { Found } from "@shared/import";
+import { parseDatasetLink, parseLink } from "@shared/links";
 import { authStatus, SignInRequired, signIn, signOut } from "./auth";
 import { reportStructure } from "./capture";
 import { buildSections, exportGuide, refreshGuide } from "./guide";
+import { reportInfo } from "./live";
+import { readDataset } from "./model";
 import { keptPicture, preview, type SectionRequest } from "./sections";
 
 const DIST = join(import.meta.dir, "..", "dist");
@@ -92,6 +95,18 @@ async function api(request: Request, path: string): Promise<Response> {
       if (!link) throw new Error("The report has no Power BI address.");
       return Response.json({ link, pages: await reportStructure({ ...link, page: undefined, visual: undefined }) });
     }
+    case "POST /api/import": {
+      const { url } = (await request.json()) as { url?: string };
+      const link = parseLink(url);
+      const dataset = parseDatasetLink(url);
+      if (link) {
+        const whole = { ...link, page: undefined, visual: undefined };
+        const [info, pages] = await Promise.all([reportInfo(whole), reportStructure(whole)]);
+        return Response.json({ kind: "report", name: info.name ?? "", link: whole, pages } satisfies Found);
+      }
+      if (dataset) return Response.json((await readDataset(dataset)) satisfies Found);
+      throw new Error("This is not the address of a Power BI report or semantic model.");
+    }
     case "POST /api/guide/prepare": {
       const { guide, refresh } = (await request.json()) as { guide: Guide; refresh?: boolean };
       return steps(async (step) => {
@@ -101,8 +116,12 @@ async function api(request: Request, path: string): Promise<Response> {
       });
     }
     case "POST /api/guide/export": {
-      const { guide, format } = (await request.json()) as { guide: Guide; format: ExportFormat };
-      const { file, type, extension } = await exportGuide(guide, format);
+      const { guide, format, options } = (await request.json()) as {
+        guide: Guide;
+        format: ExportFormat;
+        options?: PptxOptions;
+      };
+      const { file, type, extension } = await exportGuide(guide, format, options);
       return new Response(new Uint8Array(file), { headers: { "Content-Type": type, "X-Extension": extension } });
     }
   }

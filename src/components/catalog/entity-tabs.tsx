@@ -1,12 +1,13 @@
 import { motion } from "motion/react";
 import { useState } from "react";
-import { type Catalog, type Entity, scopeOf } from "@/catalog/model";
-import { depthOf } from "@/catalog/schema";
+import type { Catalog, Entity } from "@/catalog/model";
+import { childTables, TABLE_LABELS } from "@/catalog/schema";
 import { cn } from "@/lib/utils";
 import { entityStyle } from "./entity-chip";
 import {
   BusinessRulesBlock,
   ChildrenBlock,
+  childrenOf,
   DescriptionBlock,
   DetailsBlock,
   EntityHeader,
@@ -31,14 +32,16 @@ interface Tab {
  * the other scopes only appear when the entity has something to show for them.
  */
 export function EntityTabs({ catalog, entity }: { catalog: Catalog; entity: Entity }) {
-  // Synonyms exist for terms and fields only; those always get the tab so a missing column is easy to spot.
-  const hasSynonyms = entity.table === "term" || entity.table === "field";
+  // Synonyms exist for terms, columns and measures only; those always get the tab so a missing column is easy to spot.
+  const hasSynonyms = ["term", "column", "measure"].includes(entity.table);
 
   const tabs: Tab[] = [
     { id: "overview", label: "Overview" },
-    ...(entity.level < depthOf(entity.scope)
-      ? [{ id: "children", label: scopeOf(entity).labels[entity.level] ?? "", count: entity.children.length }]
-      : []),
+    ...childTables(entity.table).map((table) => ({
+      id: `children-${table}`,
+      label: TABLE_LABELS[table].plural,
+      count: childrenOf(entity, table).length,
+    })),
     ...(hasSynonyms
       ? [{ id: "synonyms", label: "Synonyms", count: entity.enSynonyms.length + entity.frSynonyms.length }]
       : []),
@@ -103,7 +106,9 @@ export function EntityTabs({ catalog, entity }: { catalog: Catalog; entity: Enti
             <ExamplesBlock entity={entity} />
           </>
         )}
-        {current === "children" && <ChildrenBlock entity={entity} />}
+        {childTables(entity.table).map(
+          (table) => current === `children-${table}` && <ChildrenBlock key={table} entity={entity} table={table} />,
+        )}
         {current === "relations" && <RelationsPanel catalog={catalog} entity={entity} />}
         {current === "details" && <DetailsBlock entity={entity} />}
         {current === "synonyms" && <SynonymCards entity={entity} />}

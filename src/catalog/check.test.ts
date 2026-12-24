@@ -75,7 +75,7 @@ describe("the guide of a report", () => {
     expect(guide.date).toBe("January 2026");
     expect(guide.collection?.name).toBe(report.collection?.name);
     expect(guide.pages.map((page) => page.sections.length)).toEqual(report.children.map((p) => p.children.length));
-    expect(guide.pages.flatMap((p) => p.sections.flatMap((s) => s.visuals)).every((v) => v.urls.length)).toBe(true);
+    expect(guide.pages.flatMap((p) => p.sections.flatMap((s) => s.visuals)).every((v) => v.url)).toBe(true);
     const used = guide.pages.flatMap((page) => page.sections.flatMap((section) => section.terms));
     for (const name of used) expect(guide.terms.map((term) => term.name)).toContain(name);
   });

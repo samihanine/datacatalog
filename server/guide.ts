@@ -1,10 +1,10 @@
 /** From the guide the app sends to its files: pictures first, one page of the report at a time, then the export. */
 import { parseFilters } from "@shared/filters";
-import type { ExportFormat, Guide } from "@shared/guide";
+import { type ExportFormat, type Guide, PPTX_DEFAULTS, type PptxOptions } from "@shared/guide";
 import { type PowerBiLink, parseLink } from "@shared/links";
 import { guideHtml } from "./html";
 import { type LiveReport, liveReport } from "./live";
-import { type BuiltSection, guidePptx, MIN_SCALE, scaleOf } from "./pptx";
+import { type BuiltSection, guidePptx, scaleOf, tooTall } from "./pptx";
 import { refreshReport, sectionPage, sectionView } from "./sections";
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -39,9 +39,10 @@ export async function buildSections(
         const view = await sectionView(request);
         view.warnings.forEach(say);
         if (!section.visuals.length) say("no visual is described: the whole page is shown.");
-        const scale = scaleOf(view.zone);
-        if (scale < MIN_SCALE)
-          say(`shown at ${Math.round(scale * 100)} % of its real size, hard to read. Split it into two sections.`);
+        if (tooTall(view.zone)) {
+          const scale = Math.round(scaleOf(view.zone) * 100);
+          say(`too tall, shown at ${scale} % of its real size. Split it into two sections to read it better.`);
+        }
         sections.push({ page, section, view });
       } catch (error) {
         // Said once for the page: its other sections would fail the same way.
@@ -64,7 +65,7 @@ const linksOf = (sections: BuiltSection[]) => {
 export async function refreshGuide(guide: Guide) {
   const urls = [
     guide.report.url,
-    ...guide.pages.flatMap((p) => [p.url, ...p.sections.flatMap((s) => s.visuals.flatMap((v) => v.urls))]),
+    ...guide.pages.flatMap((p) => [p.url, ...p.sections.flatMap((s) => s.visuals.map((v) => v.url))]),
   ];
   const links = new Map(
     urls.flatMap((url) => {
@@ -75,7 +76,7 @@ export async function refreshGuide(guide: Guide) {
   await Promise.all([...links.values()].map(refreshReport));
 }
 
-export async function exportGuide(guide: Guide, format: ExportFormat) {
+export async function exportGuide(guide: Guide, format: ExportFormat, options: PptxOptions = PPTX_DEFAULTS) {
   const { sections, warnings } = await buildSections(guide, () => undefined);
   if (guide.pages.some((p) => p.sections.length) && !sections.some((s) => s.view))
     throw new Error(warnings.find((w) => w.includes("could not be pictured")) ?? "No section could be pictured.");
@@ -87,7 +88,7 @@ export async function exportGuide(guide: Guide, format: ExportFormat) {
     live = new Map();
     for (const [id, link] of linksOf(sections)) live.set(id, await liveReport(link));
   }
-  const { file } = await guidePptx(guide, sections, live);
+  const { file } = await guidePptx(guide, sections, live, options);
   return {
     file,
     type: "application/vnd.openxmlformats-officedocument.presentationml.presentation",

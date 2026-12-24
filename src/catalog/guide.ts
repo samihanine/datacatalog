@@ -1,6 +1,6 @@
-import type { Guide, GuideTerm, VisualType } from "@shared/guide";
-import { splitUrls } from "@shared/links";
-import { type Catalog, type Entity, scopeOf } from "./model";
+import { type Guide, type GuideTerm, isFilterPicture, picturesOf, type VisualType } from "@shared/guide";
+import type { Catalog, Entity } from "./model";
+import { TABLE_LABELS } from "./schema";
 
 const joined = (...texts: string[]) => texts.filter((text) => text.trim()).join("\n\n");
 
@@ -9,11 +9,12 @@ export function guideOf(catalog: Catalog, report: Entity, now = new Date()): Gui
   const terms = new Map<string, GuideTerm>();
   const related = (entity: Entity) =>
     (catalog.relations.get(entity.key) ?? [])
-      .filter((other) => other.scope === "glossary" || other.scope === "dictionary")
+      // The terms, columns and measures: a dataset or a table is documentation for its own readers.
+      .filter((other) => (other.scope === "glossary" || other.scope === "dictionary") && other.level === 3)
       .map((other) => {
         terms.set(other.name, {
           name: other.name,
-          kind: scopeOf(other).singular[other.level - 1] ?? "",
+          kind: other.termType || TABLE_LABELS[other.table].singular,
           description: other.description,
           rules: other.businessRules,
         });
@@ -59,12 +60,24 @@ export function guideOf(catalog: Catalog, report: Entity, now = new Date()): Gui
             name: visual.name,
             type: visual.visualType as VisualType,
             text: joined(visual.description, visual.businessRules),
-            urls: splitUrls(visual.url),
+            url: visual.url,
           })),
         })),
       };
     }),
+    images: usedImages(catalog, report),
     terms: [...terms.values()].sort((a, b) => a.name.localeCompare(b.name)),
     date: now.toLocaleDateString("en-US", { month: "long", year: "numeric" }),
   };
+}
+
+/** The pictures of the workbook the guide shows: those its texts name, and the default ones of the filters pane. */
+function usedImages(catalog: Catalog, report: Entity) {
+  const parts = [report, ...(report.collection ? [report.collection] : []), ...report.children];
+  const named = new Set(parts.flatMap((part) => Object.values(part.row).flatMap(picturesOf)));
+  return Object.fromEntries(
+    [...catalog.images]
+      .filter(([name]) => named.has(name) || isFilterPicture(name))
+      .map(([name, data]) => [name, data]),
+  );
 }

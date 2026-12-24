@@ -52,10 +52,14 @@ describe("column parsing", () => {
     data.report[0] = { ...data.report[0], url: "not a url" } as never;
     data.report[1] = { ...data.report[1], filters: "Region Europe", collection_name: "Nowhere" } as never;
     data.visual[0] = { ...data.visual[0], type: "urgent" } as never;
+    data.visual[1] = { ...data.visual[1], url: "https://example.com/a\nhttps://example.com/b" } as never;
+    data.term[0] = { ...data.term[0], type: "danger" } as never;
     const messages = buildCatalog(data)
       .issues.map((i) => i.message)
       .join("\n");
     expect(messages).toContain("url");
+    expect(messages).toContain("several urls");
+    expect(messages).toContain("Expected Business Object, KPI, Ref Data");
     expect(messages).toContain("Expected Table[Column]");
     expect(messages).toContain('collection "Nowhere"');
     expect(messages).toContain("Expected important, default, danger");

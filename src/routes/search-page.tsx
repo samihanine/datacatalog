@@ -3,12 +3,11 @@ import { SearchIcon, SearchXIcon } from "lucide-react";
 import { motion } from "motion/react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useCatalog } from "@/catalog/catalog-context";
-import { SCOPE_ICONS } from "@/catalog/icons";
-import { pathOf, scopeOf } from "@/catalog/model";
+import { pathOf } from "@/catalog/model";
 import { linkTo } from "@/catalog/navigation";
 import { MATCH_FIELDS, MATCH_LABELS, type SearchHit, searchCatalog } from "@/catalog/search";
-import { EntityIcon, entityStyle } from "@/components/catalog/entity-chip";
-import { useDebounce } from "@/lib/utils";
+import { EntityIcon, entityStyle, KindBadge } from "@/components/catalog/entity-chip";
+import { plainText, useDebounce } from "@/lib/utils";
 
 const route = getRouteApi("/search");
 
@@ -118,8 +117,6 @@ export function SearchPage() {
 
 function HitRow({ hit }: { hit: SearchHit }) {
   const { entity } = hit;
-  const scope = scopeOf(entity);
-  const ScopeIcon = SCOPE_ICONS[scope.id];
   const link = linkTo(entity);
   const path = pathOf(entity)
     .slice(0, -1)
@@ -145,7 +142,7 @@ function HitRow({ hit }: { hit: SearchHit }) {
           </span>
           {hit.field === "name" ? (
             entity.description && (
-              <span className="text-muted-foreground block truncate text-sm">{entity.description}</span>
+              <span className="text-muted-foreground block truncate text-sm">{plainText(entity.description)}</span>
             )
           ) : (
             <span className="text-muted-foreground mt-0.5 block text-sm">
@@ -154,10 +151,7 @@ function HitRow({ hit }: { hit: SearchHit }) {
             </span>
           )}
         </span>
-        <span className="bg-muted text-muted-foreground flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs">
-          <ScopeIcon className="size-3.5" />
-          {scope.singular[entity.level - 1]}
-        </span>
+        <KindBadge entity={entity} />
       </Link>
     </li>
   );

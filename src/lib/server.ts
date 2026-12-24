@@ -1,4 +1,5 @@
-import type { ExportFormat, Guide, PageStructure, SectionPreview } from "@shared/guide";
+import type { ExportFormat, Guide, PageStructure, PptxOptions, SectionPreview } from "@shared/guide";
+import type { Found } from "@shared/import";
 import type { PowerBiLink } from "@shared/links";
 import { useSyncExternalStore } from "react";
 
@@ -72,7 +73,7 @@ export function useServer(): ServerState {
 export interface PreviewRequest {
   pageUrl?: string;
   filters: string;
-  visuals: { name: string; type: string; urls: string[] }[];
+  visuals: { name: string; type: string; url?: string }[];
 }
 
 const previews = new Map<string, Promise<SectionPreview>>();
@@ -92,6 +93,9 @@ export const forgetPreview = (wanted: PreviewRequest) => previews.delete(JSON.st
 
 export const reportStructure = (url: string) =>
   call<{ link: PowerBiLink; pages: PageStructure[] }>("/api/structure", { url });
+
+/** What a report or a semantic model holds, from its address. */
+export const readPowerBi = (url: string) => call<Found>("/api/import", { url });
 
 export interface Prepared {
   warnings: string[];
@@ -131,7 +135,7 @@ export async function prepareGuide(
   }
 }
 
-export async function exportGuide(guide: Guide, format: ExportFormat) {
-  const response = await request("/api/guide/export", { guide, format });
+export async function exportGuide(guide: Guide, format: ExportFormat, options: PptxOptions) {
+  const response = await request("/api/guide/export", { guide, format, options });
   return { blob: await response.blob(), extension: response.headers.get("X-Extension") ?? "bin" };
 }

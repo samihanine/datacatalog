@@ -1,6 +1,6 @@
 /**
  * What a user guide holds, read from the catalog by the app and drawn by the server as a PowerPoint or a web page.
- * One section is one slide; one visual row is one number and one frame.
+ * One section is one slide; one visual is one number and one frame.
  */
 
 export type VisualType = "important" | "default" | "danger";
@@ -17,8 +17,8 @@ export interface GuideVisual {
   type: VisualType;
   /** Markdown: the description, then the business rules. */
   text: string;
-  /** Its addresses in Power BI: several visuals can share one number. */
-  urls: string[];
+  /** Its address in Power BI. */
+  url?: string;
 }
 
 export interface GuideSection {
@@ -41,7 +41,7 @@ export interface GuidePage {
 
 export interface GuideTerm {
   name: string;
-  /** "Term", "Field"… */
+  /** "KPI", "Column"… */
   kind: string;
   description: string;
   rules: string;
@@ -73,6 +73,8 @@ export interface Guide {
   collection?: GuideCollection;
   pages: GuidePage[];
   terms: GuideTerm[];
+  /** Pictures of the workbook, by name, as data addresses. */
+  images: Record<string, string>;
   /** "December 2026" */
   date: string;
 }
@@ -86,6 +88,33 @@ export const EXPORT_FORMATS: Record<ExportFormat, { label: string; hint: string 
   },
   html: { label: "Web page, pictures", hint: "One HTML file: contents, search, clickable frames. No licence needed." },
 };
+
+/** The slides of the PowerPoint one can do without, in the order of the file. */
+export const PPTX_SLIDES = {
+  resources: {
+    label: "Other guides and resources",
+    hint: "The purpose of the report and the links of its collection.",
+  },
+  contacts: { label: "Contacts", hint: "Who to contact, how to get access, support." },
+  versions: { label: "Versions", hint: "The table of versions." },
+  agenda: { label: "Agenda", hint: "Before each page of the report." },
+  pages: { label: "Overview of the pages", hint: "What each page is for." },
+  rules: { label: "Key points", hint: "What to beware of, for the collection then for the report." },
+  kpis: { label: "KPIs", hint: "The KPIs of the report." },
+  filterPane: { label: "Filters pane", hint: "The panel on the side of the report, with its pictures." },
+  filterSections: { label: "On-page filters", hint: "The sections that only hold slicers." },
+  faq: { label: "Questions and answers", hint: "The FAQ of the collection." },
+  end: { label: "Last slide", hint: "“Thank you”." },
+} as const;
+export type PptxSlide = keyof typeof PPTX_SLIDES;
+
+export interface PptxOptions {
+  /** The slides left out. */
+  without: PptxSlide[];
+  /** The numbers of the visuals: in the color of their type, or in gold like the first guides. */
+  numbers: "type" | "gold";
+}
+export const PPTX_DEFAULTS: PptxOptions = { without: [], numbers: "type" };
 
 export interface Box {
   x: number;
@@ -164,6 +193,39 @@ export function splitBlocks(text: string): { heading?: string; blocks: Block[] }
   close();
   return { heading, blocks };
 }
+
+const PICTURE = /!\[[^\]]*\]\(\/?images\/([\w.-]+\.png)\)/gi;
+
+/** The names of the local pictures of a text: `![](images/name.png)`. */
+export const picturesOf = (text: string) => [...text.matchAll(PICTURE)].map(([, name]) => name ?? "");
+
+/** The pictures of the filters pane every report shows, unless it has its own: filters.png, filters-1.png… */
+export const isFilterPicture = (name: string) => /^filters(-\d+)?\.png$/i.test(name);
+
+/** A frame on a picture of the filters pane, in fractions of that picture (the first is 1). */
+export interface Zone extends Box {
+  picture: number;
+  type: VisualType;
+}
+const ZONE = /<!--\s*zone\s+(\d+)(?:\s+(important|default|danger))?\s*:([^>]*?)-->/gi;
+
+/** The frames written in a text, as `<!-- zone 1: x, y, width, height -->`: comments, so nobody reads them. */
+export function zonesOf(text: string): Zone[] {
+  return [...text.matchAll(ZONE)].flatMap(([, picture, type, box]) => {
+    const [x, y, w, h] = (box ?? "").split(",").map(Number);
+    if ([x, y, w, h].some((n) => n === undefined || !Number.isFinite(n))) return [];
+    return [
+      {
+        picture: Number(picture),
+        type: (type?.toLowerCase() as VisualType | undefined) ?? "important",
+        ...({ x, y, w, h } as Box),
+      },
+    ];
+  });
+}
+/** A text without its pictures: they are shown apart. */
+export const withoutPictures = (text: string) => text.replace(/!\[[^\]]*\]\([^)]*\)\s*/g, "").trim();
+export const withoutComments = (text: string) => text.replace(/<!--[\s\S]*?-->/g, "").trim();
 
 /** The smallest box around several. */
 export function around(boxes: Box[]): Box | undefined {

@@ -3,6 +3,7 @@
  * per section…), all in native, editable text. A section's slide has its numbered legend in a panel on the left and its
  * view on the right, whether the view is a picture or live.
  */
+import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import {
   type Block,
@@ -11,11 +12,19 @@ import {
   type Guide,
   type GuidePage,
   type GuideSection,
+  isFilterPicture,
+  PPTX_DEFAULTS,
+  type PptxOptions,
+  type PptxSlide,
+  picturesOf,
   SLICER_TYPES,
   splitBlocks,
   TYPE_COLORS,
+  withoutComments,
+  withoutPictures,
+  zonesOf,
 } from "@shared/guide";
-import { linkUrl } from "@shared/links";
+import { linkUrl, parseLink } from "@shared/links";
 import JSZip from "jszip";
 import PptxGenJS from "pptxgenjs";
 import type { ShotVisual } from "./capture";
@@ -44,12 +53,18 @@ const ASSETS = join(import.meta.dir, "..", "assets", "template");
 const PANEL: Box = { x: 0.25, y: 1.3, w: 3.5, h: 5.85 };
 export const VIEW: Box = { x: 3.95, y: 1.38, w: 9, h: 5.7 };
 /** Under this share of its real size, a view is hard to read. */
-export const MIN_SCALE = 0.6;
+const MIN_SCALE = 0.6;
+/** Splitting a section is worth it when its height alone costs this much of the size its width allows. */
+const TOO_TALL = 0.75;
 const MAX_SCALE = 1.4;
 
 /** How large a zone of a report page (in its pixels) is on a slide, 1 being its real size. */
 export const scaleOf = (zone: { w: number; h: number }) =>
   Math.min(MAX_SCALE, VIEW.w / (zone.w / 96), VIEW.h / (zone.h / 96));
+
+/** Whether two sections would be easier to read. A row as wide as its page is as large as it can be: nothing to say. */
+export const tooTall = (zone: { w: number; h: number }) =>
+  scaleOf(zone) < MIN_SCALE && VIEW.h / zone.h < (VIEW.w / zone.w) * TOO_TALL;
 
 export interface BuiltSection {
   page: GuidePage;
@@ -172,7 +187,7 @@ function coverSlide(pptx: PptxGenJS, guide: Guide) {
 
 function linksSlides(pptx: PptxGenJS, guide: Guide) {
   const about = [
-    ...paragraphs(`This is the User Guide dedicated to the **${guide.report.name}** report.`),
+    ...paragraphs(`This is the User Guide dedicated to **${guide.report.name}**.`),
     ...paragraphs(guide.report.description),
     ...paragraphs("*Learn how to navigate the report and unlock its full potential with this tutorial*"),
   ];
@@ -422,13 +437,13 @@ function legend(
 }
 
 const dot = (slide: Slide, number: number, color: string, box: Box) =>
-  slide.addText(String(number), {
+  slide.addText(String(number).padStart(2, "0"), {
     shape: "ellipse",
     ...box,
     fill: { color },
     line: { color: "FFFFFF", width: 1 },
     fontFace: FONT,
-    fontSize: number > 9 ? 9 : 11,
+    fontSize: 9,
     bold: true,
     color: "FFFFFF",
     align: "center",
@@ -437,22 +452,71 @@ const dot = (slide: Slide, number: number, color: string, box: Box) =>
     wrap: false,
   });
 
-async function filterSlide(pptx: PptxGenJS, guide: Guide, warnings: string[]) {
-  const { src, text: markdown } = pictureOf(guide.report.filterPane);
-  if (!markdown && !src) return;
-  const picture = src ? await localPicture(src) : undefined;
-  if (src && !picture) warnings.push(`The picture of the filters pane was not found: ${src}`);
-  if (!picture) return pointsSlides(pptx, "Report filters", `${guide.report.name} – All pages`, markdown);
+async function filterSlide(pptx: PptxGenJS, guide: Guide, numberColor: (color: string) => string, warnings: string[]) {
+  const markdown = withoutPictures(guide.report.filterPane);
+  if (!markdown) return;
+  const { pictures, missing } = await filterPictures(guide);
+  for (const name of missing) warnings.push(`The picture of the filters pane was not found: images/${name}`);
+  if (!pictures.length)
+    return pointsSlides(pptx, "Report filters", `${guide.report.name} – All pages`, withoutComments(markdown));
   const { heading, blocks } = splitBlocks(markdown);
   const slide = pptx.addSlide();
   header(slide, "Report filters", true);
+  const items = blocks.map((block) => {
+    const zones = zonesOf(block.body);
+    return { block, zones, color: TYPE_COLORS[zones[0]?.type ?? "default"].slice(1) };
+  });
   legend(
     slide,
     heading ?? `${guide.report.name} – All pages`,
     "",
-    blocks.map((block) => ({ text: blockText(block), color: "A57C37" })),
+    items.map(({ block, color }) => ({
+      text: blockText({ ...block, body: withoutComments(block.body) }),
+      color: numberColor(color),
+    })),
   );
-  slide.addImage({ data: dataUrl(picture), ...inside(VIEW, pngSize(picture)) });
+  // The pictures side by side, at one height, as large as the place allows.
+  const gap = 0.3;
+  const sizes = pictures.map(({ data }) => pngSize(data));
+  const wide = sizes.reduce((sum, size) => sum + size.w / size.h, 0);
+  const h = Math.min(VIEW.h, (VIEW.w - gap * (sizes.length - 1)) / wide);
+  let x = VIEW.x + (VIEW.w - wide * h - gap * (sizes.length - 1)) / 2;
+  const boxes = sizes.map((size): Box => {
+    const box = { x, y: VIEW.y, w: (h * size.w) / size.h, h };
+    x += box.w + gap;
+    return box;
+  });
+  pictures.forEach(({ data }, i) => {
+    slide.addImage({ data: dataUrl(data), ...(boxes[i] as Box) });
+  });
+  items.forEach(({ zones, color }, i) => {
+    for (const zone of zones) {
+      const box = boxes[zone.picture - 1];
+      if (!box) continue;
+      const frame = { x: box.x + zone.x * box.w, y: box.y + zone.y * box.h, w: zone.w * box.w, h: zone.h * box.h };
+      rect(slide, frame, undefined, { color, width: 2 });
+      dot(slide, i + 1, numberColor(color), { x: frame.x - 0.14, y: frame.y - 0.14, w: 0.28, h: 0.28 });
+    }
+  });
+}
+
+/** The pictures of the filters pane: the report's own, else the default ones, of the workbook or of `images/`. */
+export async function filterPictures(guide: Guide) {
+  const own = picturesOf(guide.report.filterPane);
+  const files = own.length ? [] : await readdir(IMAGES).catch(() => []);
+  const names = own.length
+    ? own
+    : [...new Set([...Object.keys(guide.images), ...files])]
+        .filter(isFilterPicture)
+        .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+  const pictures: { name: string; data: Uint8Array }[] = [];
+  const missing: string[] = [];
+  for (const name of names) {
+    const data = await localPicture(guide, name);
+    if (data) pictures.push({ name, data });
+    else missing.push(name);
+  }
+  return { pictures, missing };
 }
 
 /** The largest place of a picture in a box, in its middle. */
@@ -461,11 +525,20 @@ function inside(box: Box, size: { w: number; h: number }): Box {
   return { x: box.x + (box.w - size.w * k) / 2, y: box.y + (box.h - size.h * k) / 2, w: size.w * k, h: size.h * k };
 }
 
-/** A PNG of the `images/` folder, kept on this computer only (`![](images/filters.png)`). */
-export async function localPicture(src: string): Promise<Uint8Array | undefined> {
-  const name = /^\/?images\/([\w.-]+\.png)$/i.exec(src)?.[1];
-  const file = name && Bun.file(join(import.meta.dir, "..", "images", name));
-  return file && (await file.exists()) ? file.bytes() : undefined;
+const IMAGES = join(import.meta.dir, "..", "images");
+
+/** A picture by its name: of the workbook, else of the `images/` folder, kept on this computer only. */
+export async function localPicture(guide: Guide, name: string): Promise<Uint8Array | undefined> {
+  if (!/^[\w.-]+\.png$/i.test(name)) return undefined;
+  const kept = guide.images[name];
+  const file = Bun.file(join(IMAGES, name));
+  const data = kept
+    ? new Uint8Array(Buffer.from(kept.slice(kept.indexOf(",") + 1), "base64"))
+    : (await file.exists())
+      ? await file.bytes()
+      : undefined;
+  // Only a real PNG: its size is read in its first bytes.
+  return data && data.length > 24 && data[0] === 0x89 && data[1] === 0x50 ? data : undefined;
 }
 
 const dataUrl = (png: Uint8Array) => `data:image/png;base64,${Buffer.from(png).toString("base64")}`;
@@ -510,13 +583,14 @@ async function sectionSlide(
   { page, section, view }: BuiltSection,
   title: string,
   live: { reports: Map<string, LiveReport>; addins: LiveSettings[] } | undefined,
+  numberColor: (color: string) => string,
   warnings: string[],
 ) {
   const slide = pptx.addSlide();
   header(slide, title);
   const items = section.visuals.map((visual) => ({
     text: [{ runs: boldRuns(visual.name) }, ...paragraphs(visual.text)],
-    color: TYPE_COLORS[visual.type].slice(1),
+    color: numberColor(TYPE_COLORS[visual.type].slice(1)),
   }));
   const readable = legend(
     slide,
@@ -579,9 +653,22 @@ async function sectionSlide(
   frames.forEach((frame, i) => {
     const b = placed[i] as Box;
     const d = Math.min(0.28, Math.max(0.2, b.h * 0.6));
-    dot(slide, frame.number, TYPE_COLORS[frame.type].slice(1), { x: b.x - d / 2, y: b.y - d / 2, w: d, h: d });
+    dot(slide, frame.number, numberColor(TYPE_COLORS[frame.type].slice(1)), {
+      x: b.x - d / 2,
+      y: b.y - d / 2,
+      w: d,
+      h: d,
+    });
   });
 }
+
+/** A section that only holds slicers. */
+const onlySlicers = ({ section, view }: BuiltSection) =>
+  section.visuals.length > 0 &&
+  section.visuals.every(({ url }) => {
+    const id = parseLink(url)?.visual;
+    return SLICER_TYPES.has(view?.shot.visuals.find((visual) => visual.id === id)?.type ?? "");
+  });
 
 const endSlide = (pptx: PptxGenJS) => {
   const slide = pptx.addSlide();
@@ -597,7 +684,15 @@ const endSlide = (pptx: PptxGenJS) => {
 /* ------------------------------ The file ------------------------------ */
 
 /** The guide as a .pptx. `live`: what the add-ins need, by report id; absent, every view is a picture. */
-export async function guidePptx(guide: Guide, sections: BuiltSection[], live?: Map<string, LiveReport>) {
+export async function guidePptx(
+  guide: Guide,
+  built: BuiltSection[],
+  live?: Map<string, LiveReport>,
+  options: PptxOptions = PPTX_DEFAULTS,
+) {
+  const has = (slide: PptxSlide) => !options.without.includes(slide);
+  const numberColor = (color: string) => (options.numbers === "gold" ? "A57C37" : color);
+  const sections = has("filterSections") ? built : built.filter((section) => !onlySlicers(section));
   const pptx = new PptxGenJS();
   pptx.defineLayout({ name: "GUIDE", width: W, height: H });
   pptx.layout = "GUIDE";
@@ -607,39 +702,35 @@ export async function guidePptx(guide: Guide, sections: BuiltSection[], live?: M
   const addins: LiveSettings[] = [];
 
   coverSlide(pptx, guide);
-  linksSlides(pptx, guide);
-  contactSlides(pptx, guide);
-  versionsSlide(pptx, guide);
+  if (has("resources")) linksSlides(pptx, guide);
+  if (has("contacts")) contactSlides(pptx, guide);
+  if (has("versions")) versionsSlide(pptx, guide);
   const parts = ["Overview of the report", ...guide.pages.map((page, i) => `Page ${i + 1} : ${page.name}`)];
-  agendaSlide(pptx, parts, 0);
-  pagesSlides(pptx, guide);
+  if (has("agenda")) agendaSlide(pptx, parts, 0);
+  if (has("pages")) pagesSlides(pptx, guide);
   const { collection, report } = guide;
-  if (collection)
+  if (collection && has("rules"))
     pointsSlides(
       pptx,
       `${collection.name}: beware`,
       `Key points to consider with ${collection.name}`,
       collection.rules,
     );
-  pointsSlides(
-    pptx,
-    `${report.name}: beware`,
-    `Key points to consider when using the ${report.name} report`,
-    report.rules,
-  );
-  kpiSlides(pptx, guide);
-  await filterSlide(pptx, guide, warnings);
+  if (has("rules"))
+    pointsSlides(pptx, `${report.name}: beware`, `Key points to consider when using ${report.name}`, report.rules);
+  if (has("kpis")) kpiSlides(pptx, guide);
+  if (has("filterPane")) await filterSlide(pptx, guide, numberColor, warnings);
   for (const [p, page] of guide.pages.entries()) {
     const mine = sections.filter((section) => section.page === page);
     if (!mine.length) continue;
-    agendaSlide(pptx, parts, p + 1);
+    if (has("agenda")) agendaSlide(pptx, parts, p + 1);
     for (const [i, section] of mine.entries()) {
       const title = mine.length > 1 ? `${page.name} (${i + 1}/${mine.length})` : page.name;
-      await sectionSlide(pptx, section, title, live && { reports: live, addins }, warnings);
+      await sectionSlide(pptx, section, title, live && { reports: live, addins }, numberColor, warnings);
     }
   }
-  if (collection) pointsSlides(pptx, "Questions and answers", "What readers often ask", collection.faq);
-  endSlide(pptx);
+  if (collection && has("faq")) pointsSlides(pptx, "Questions and answers", "What readers often ask", collection.faq);
+  if (has("end")) endSlide(pptx);
 
   const zip = await JSZip.loadAsync((await pptx.write({ outputType: "nodebuffer" })) as Buffer);
   await oneParagraphEach(zip);

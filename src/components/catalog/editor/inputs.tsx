@@ -1,7 +1,10 @@
 import { BoldIcon, HeadingIcon, ImageIcon, ItalicIcon, LinkIcon, XIcon } from "lucide-react";
 import { type KeyboardEvent, useRef, useState } from "react";
+import { toast } from "sonner";
+import { useCatalog } from "@/catalog/catalog-context";
 import { COLOR_PALETTE, isHexColor } from "@/catalog/fields";
 import { DEFAULT_STATUS, STATUSES } from "@/catalog/schema";
+import { pickImage, readImage } from "@/lib/images";
 import { cn } from "@/lib/utils";
 import { Markdown } from "../markdown";
 
@@ -161,7 +164,19 @@ export function ColorInput({ value, onChange }: { value: string; onChange: (valu
 }
 
 /** Markdown with a few formatting buttons and a preview. */
-export function MarkdownInput({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+export function MarkdownInput({
+  value,
+  onChange,
+  images,
+  onImage,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  /** Pictures already added, not saved yet: name → base64. */
+  images: Map<string, string>;
+  onImage: (name: string, base64: string) => void;
+}) {
+  const { catalog } = useCatalog();
   const [preview, setPreview] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null);
 
@@ -175,6 +190,19 @@ export function MarkdownInput({ value, onChange }: { value: string; onChange: (v
       el.focus();
       el.setSelectionRange(start + before.length, start + before.length + selected.length);
     });
+  };
+  const addImage = async () => {
+    const file = await pickImage();
+    if (!file) return;
+    try {
+      const taken = (name: string) => images.has(name) || Boolean(catalog?.images.has(name));
+      const { name, base64 } = await readImage(file, taken);
+      onImage(name, base64);
+      const at = ref.current?.selectionStart ?? value.length;
+      onChange(`${value.slice(0, at)}![](images/${name})${value.slice(at)}`);
+    } catch (error) {
+      toast.error("Could not add the picture", { description: error instanceof Error ? error.message : undefined });
+    }
   };
   const heading = () => {
     const el = ref.current;
@@ -200,7 +228,13 @@ export function MarkdownInput({ value, onChange }: { value: string; onChange: (v
         <button type="button" aria-label="Link" className={tool} onClick={() => wrap("[", "](https://)", "link")}>
           <LinkIcon className="size-4" />
         </button>
-        <button type="button" aria-label="Image" className={tool} onClick={() => wrap("![", "](https://)", "alt text")}>
+        <button
+          type="button"
+          aria-label="Add a picture"
+          title="Add a picture: it is kept in the Excel file"
+          className={tool}
+          onClick={() => void addImage()}
+        >
           <ImageIcon className="size-4" />
         </button>
         <div className="bg-muted ml-auto flex rounded-md p-0.5 text-xs">
@@ -222,7 +256,7 @@ export function MarkdownInput({ value, onChange }: { value: string; onChange: (v
       {preview ? (
         <div className="min-h-44 p-3">
           {value.trim() ? (
-            <Markdown>{value}</Markdown>
+            <Markdown images={images}>{value}</Markdown>
           ) : (
             <p className="text-muted-foreground text-sm">Nothing to preview.</p>
           )}
@@ -233,7 +267,7 @@ export function MarkdownInput({ value, onChange }: { value: string; onChange: (v
           value={value}
           rows={9}
           onChange={(event) => onChange(event.target.value)}
-          placeholder="Markdown: headings, **bold**, *italic*, lists, images with a public URL…"
+          placeholder="Markdown: headings, **bold**, *italic*, lists, a picture with the button above…"
           className="block min-h-44 w-full resize-y bg-transparent p-3 font-mono text-sm outline-none"
         />
       )}

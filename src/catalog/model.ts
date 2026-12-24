@@ -6,6 +6,7 @@ import {
   DEFAULT_FLAG,
   DEFAULT_RELIABILITY,
   DEFAULT_STATUS,
+  DEFAULT_TERM_TYPE,
   DEFAULT_VISUAL_TYPE,
   type Level,
   nameColumn,
@@ -17,7 +18,8 @@ import {
   TABLE_BY_NAME,
   type TableName,
   TEXT_COLUMNS,
-  VISUAL_TYPES,
+  TYPES,
+  tablesOf,
 } from "./schema";
 
 /** "mot1, mot2" → ["mot1", "mot2"] */
@@ -51,6 +53,10 @@ export interface Entity {
   url?: string;
   /** Visuals: what their frame says. */
   visualType: string;
+  /** Terms: what they are (a business object, a KPI, reference data). Empty for the other elements. */
+  termType: string;
+  /** Measures: the folder they are in, "Sales / Growth". */
+  folder: string;
   /** Reports: the collection they belong to. */
   collection?: Entity;
   frSynonyms: string[];
@@ -84,6 +90,8 @@ export interface Catalog {
   issues: Issue[];
   /** Collection key → its reports. */
   reportsOf: Map<string, Entity[]>;
+  /** The pictures kept in the workbook, by name ("filters.png"), as data addresses. */
+  images: Map<string, string>;
   counts: Record<TableName, number>;
 }
 
@@ -118,20 +126,27 @@ export function buildCatalog(data: CatalogData): Catalog {
   };
 
   for (const scope of SCOPES) {
-    scope.levels.forEach((table, index) => {
+    for (const table of tablesOf(scope.id)) {
       const def = TABLE_BY_NAME[table];
-      const level = (index + 1) as Level;
+      const level = def.level as Level;
       for (const row of data[table]) {
         const name = row[nameColumn(table)] ?? "";
         if (!name) {
           issues.push({ table, message: `A row in "${table}" has no ${nameColumn(table)}.` });
           continue;
         }
-        if (splitUrls(row.url).some((url) => !isHttpUrl(url))) {
+        if (splitUrls(row.url).length > 1) {
+          issues.push({
+            table,
+            message: `"${name}" has several urls. Keep one per row: each visual has its own frame.`,
+          });
+        } else if (row.url && !isHttpUrl(row.url)) {
           issues.push({ table, message: `"${name}" has a url that does not start with http:// or https://.` });
         }
-        if (row.type && !VISUAL_TYPES.includes(row.type.trim().toLowerCase())) {
-          issues.push({ table, message: `"${name}" has a type "${row.type}". Expected ${VISUAL_TYPES.join(", ")}.` });
+        const types = TYPES[table] ?? [];
+        const type = types.find((known) => known.toLowerCase() === row.type?.trim().toLowerCase());
+        if (row.type && types.length && !type) {
+          issues.push({ table, message: `"${name}" has a type "${row.type}". Expected ${types.join(", ")}.` });
         }
         for (const line of table === "report" ? parseFilters(row.filters).errors : []) {
           issues.push({
@@ -151,7 +166,7 @@ export function buildCatalog(data: CatalogData): Catalog {
         }
         let parent: Entity | undefined;
         if (level > 1) {
-          const parentTable = scope.levels[index - 1] as TableName;
+          const parentTable = def.parentColumn?.replace(/_name$/, "") as TableName;
           const parentName = row[def.parentColumn ?? ""] ?? "";
           const found = parentName ? resolve(parentTable, row) : { ambiguous: false, entity: undefined };
           parent = found.entity;
@@ -187,7 +202,9 @@ export function buildCatalog(data: CatalogData): Catalog {
           texts: Object.fromEntries(TEXT_COLUMNS.flatMap((column) => (row[column] ? [[column, row[column]]] : []))),
           color: level === 1 ? normalizeColor(row[COLOR_COLUMN]) : parent?.color,
           url: row.url || undefined,
-          visualType: VISUAL_TYPES.find((type) => type === row.type?.trim().toLowerCase()) ?? DEFAULT_VISUAL_TYPE,
+          visualType: (table === "visual" && type) || DEFAULT_VISUAL_TYPE,
+          termType: table === "term" ? (type ?? DEFAULT_TERM_TYPE) : "",
+          folder: folderPath(row.folder_path),
           collection,
           frSynonyms: splitList(row.fr_synonyms),
           enSynonyms: splitList(row.en_synonyms),
@@ -207,9 +224,11 @@ export function buildCatalog(data: CatalogData): Catalog {
         else roots[scope.id].push(entity);
         byKey.set(key, entity);
         if (collection) reportsOf.set(collection.key, [...(reportsOf.get(collection.key) ?? []), entity]);
-        byTable.set(table, [...(byTable.get(table) ?? []), entity]);
+        const same = byTable.get(table);
+        if (same) same.push(entity);
+        else byTable.set(table, [entity]);
       }
-    });
+    }
   }
 
   const relations = new Map<string, Entity[]>();
@@ -245,7 +264,33 @@ export function buildCatalog(data: CatalogData): Catalog {
     number
   >;
 
-  return { byKey, roots, relations, issues, reportsOf, counts };
+  return { byKey, roots, relations, issues, reportsOf, counts, images: readImages(data.image) };
+}
+
+/** "Sales\\Growth" and "Sales/Growth" are the same folder. */
+const folderPath = (value: string | undefined) =>
+  (value ?? "")
+    .split(/[\\/]/)
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .join(" / ");
+
+/** Each picture is cut in parts, one per row. */
+function readImages(rows: Row[]) {
+  const parts = new Map<string, { part: number; data: string }[]>();
+  for (const { image_name: name, part, data } of rows) {
+    if (!name || !data) continue;
+    parts.set(name, [...(parts.get(name) ?? []), { part: Number(part) || 1, data }]);
+  }
+  return new Map(
+    [...parts].map(([name, list]) => [
+      name,
+      `data:image/png;base64,${list
+        .sort((a, b) => a.part - b.part)
+        .map(({ data }) => data)
+        .join("")}`,
+    ]),
+  );
 }
 
 /** Groups leaves under their level-1 ancestor, keeping the order of the catalog. */

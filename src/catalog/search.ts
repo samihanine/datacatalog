@@ -1,3 +1,4 @@
+import { plainText } from "@/lib/utils";
 import type { Catalog, Entity } from "./model";
 
 /** Where a match was found, from the strongest to the weakest. */
@@ -78,12 +79,13 @@ function hitFor(entity: Entity, tokens: string[]): SearchHit | undefined {
   }
   const synonym = [...entity.enSynonyms, ...entity.frSynonyms].find((word) => hasAll(word, tokens));
   if (synonym) return { entity, field: "synonym", snippet: synonym, ranges: highlightRanges(synonym, tokens) };
-  if (hasAll(entity.description, tokens)) {
+  const description = plainText(entity.description);
+  if (hasAll(description, tokens)) {
     return {
       entity,
       field: "description",
-      snippet: entity.description,
-      ranges: highlightRanges(entity.description, tokens),
+      snippet: description,
+      ranges: highlightRanges(description, tokens),
     };
   }
   // Formulas and examples are part of the content, so they count with the business rules; so do the other texts
@@ -91,6 +93,8 @@ function hitFor(entity: Entity, tokens: string[]): SearchHit | undefined {
   const content = [
     entity.businessRules,
     entity.formula,
+    entity.folder,
+    entity.termType,
     entity.examples.join(" "),
     ...Object.values(entity.texts),
   ].join(" ");

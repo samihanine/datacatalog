@@ -8,7 +8,7 @@ import { liveSource } from "../server/live";
 import { parseLink } from "../shared/links";
 import { SAMPLE_DATA } from "../src/catalog/sample-data";
 
-interface DemoVisual {
+export interface DemoVisual {
   name: string;
   title: string;
   type: string;
@@ -19,7 +19,7 @@ interface DemoVisual {
   h: number;
   group?: { x: number; y: number };
 }
-interface DemoPage {
+export interface DemoPage {
   name: string;
   displayName: string;
   size: { width: number; height: number };
@@ -175,17 +175,48 @@ function fakeLibrary(reports: Record<string, DemoPage[]>) {
   };
 }
 
-/** Puts the stand-in in the place of Power BI. */
-export function standIn() {
+/** The same small semantic model for every address, as DAX describes it. */
+function demoModel(query: string) {
+  if (query.includes("TABLES"))
+    return [
+      { "[Name]": "Stores", "[IsHidden]": false },
+      { "[Name]": "Measures", "[IsHidden]": false },
+      { "[Name]": "Bridge", "[IsHidden]": true },
+      { "[Name]": "LocalDateTable_1", "[IsHidden]": true },
+    ];
+  if (query.includes("COLUMNS"))
+    return [
+      { "[Table]": "Stores", "[Name]": "Store", "[IsHidden]": false },
+      { "[Table]": "Stores", "[Name]": "City", "[IsHidden]": false },
+      { "[Table]": "Stores", "[Name]": "Store key", "[IsHidden]": true },
+      { "[Table]": "Stores", "[Name]": "RowNumber-1", "[IsHidden]": true },
+      { "[Table]": "Bridge", "[Name]": "Store key", "[IsHidden]": true },
+    ];
+  return [
+    {
+      "[Table]": "Measures",
+      "[Name]": "Open stores",
+      "[DisplayFolder]": "Network\\Size",
+      "[Expression]": "COUNTROWS ( Stores )",
+      "[IsHidden]": false,
+    },
+  ];
+}
+
+/** Puts the stand-in in the place of Power BI. `reports`: the pages it draws, by report id. */
+export function standIn(reports: Record<string, DemoPage[]> = demoReports()) {
   engine.token = async () => "demo";
-  engine.library = async () => `(${fakeLibrary.toString()})(${JSON.stringify(demoReports())})`;
+  engine.library = async () => `(${fakeLibrary.toString()})(${JSON.stringify(reports)})`;
   const user = { signedIn: true, account: "demo@example.com", name: "Demo" };
   auth.status = async () => user;
   auth.signIn = async () => ({ userCode: "DEMO", verificationUri: "https://example.com", expiresAt: Date.now() });
   auth.signOut = () => undefined;
   liveSource.tenant = async () => "00000000-0000-4000-8000-00000000000f";
   const config = Buffer.from(JSON.stringify({ clusterUrl: "https://example.com" })).toString("base64");
-  liveSource.get = async <T>() => ({ name: "Demo", embedUrl: `https://example.com/?config=${config}` }) as T;
+  liveSource.get = async <T>(path: string, body?: unknown) =>
+    (path.endsWith("/executeQueries")
+      ? { results: [{ tables: [{ rows: demoModel(JSON.stringify(body)) }] }] }
+      : { name: "Demo", embedUrl: `https://example.com/?config=${config}` }) as T;
 }
 
 if (import.meta.main) {

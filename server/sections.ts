@@ -22,7 +22,7 @@ export interface SectionRequest {
   /** The report's `filters` column. */
   filters: string;
   /** No visual: the whole page. */
-  visuals: Pick<GuideVisual, "name" | "type" | "urls">[];
+  visuals: Pick<GuideVisual, "name" | "type" | "url">[];
   /** Takes the picture again, on the latest version of the report. */
   refresh?: boolean;
 }
@@ -57,7 +57,7 @@ export async function refreshReport(link: PowerBiLink) {
 
 /** The page a section is on: its visuals' own, else the page's address. */
 export function sectionPage(request: SectionRequest): PowerBiLink | undefined {
-  for (const url of request.visuals.flatMap((v) => v.urls)) {
+  for (const { url } of request.visuals) {
     const link = parseLink(url);
     if (link?.page) return { ...link, visual: undefined };
   }
@@ -72,23 +72,21 @@ export async function sectionView(request: SectionRequest): Promise<SectionView>
   const shot = await pageShot(link, request.filters);
   const warnings: string[] = [];
   const found = request.visuals.map((visual, i) => {
-    const boxes = visual.urls.flatMap((url): Box[] => {
-      const target = parseLink(url);
-      if (!target?.visual) {
-        warnings.push(`“${visual.name}”: this address is not the one of a visual (${url.slice(0, 80)}).`);
-        return [];
-      }
-      if (target.report !== link.report || (target.page && target.page !== link.page)) {
-        warnings.push(`“${visual.name}” is on another page than the rest of the section: it has no frame.`);
-        return [];
-      }
-      const place = shot.visuals.find((v) => v.id === target.visual);
-      if (!place) warnings.push(`“${visual.name}” is no longer on the page.`);
-      else if (place.hidden) warnings.push(`“${visual.name}” is hidden on the page.`);
-      return place && !place.hidden ? [place] : [];
-    });
-    if (!visual.urls.length) warnings.push(`“${visual.name}” has no url: it has no frame.`);
-    return { visual, number: i + 1, box: around(boxes) };
+    const place = (): Box | undefined => {
+      if (!visual.url) return void warnings.push(`“${visual.name}” has no url: it has no frame.`);
+      const target = parseLink(visual.url);
+      if (!target?.visual)
+        return void warnings.push(
+          `“${visual.name}”: this address is not the one of a visual (${visual.url.slice(0, 80)}).`,
+        );
+      if (target.report !== link.report || (target.page && target.page !== link.page))
+        return void warnings.push(`“${visual.name}” is on another page than the rest of the section: it has no frame.`);
+      const known = shot.visuals.find((v) => v.id === target.visual);
+      if (!known) return void warnings.push(`“${visual.name}” is no longer on the page.`);
+      if (known.hidden) return void warnings.push(`“${visual.name}” is hidden on the page.`);
+      return known;
+    };
+    return { visual, number: i + 1, box: place() };
   });
   const placed = found.flatMap(({ box }) => (box ? [box] : []));
   const page = { x: 0, y: 0, ...shot.size };
@@ -99,7 +97,7 @@ export async function sectionView(request: SectionRequest): Promise<SectionView>
   warnings.push(...shot.errors.map((error) => `Power BI: ${error}`));
   const frames = found.flatMap(({ visual, number, box }): PlacedFrame[] => {
     if (!box) return [];
-    const target = parseLink(visual.urls[0]);
+    const target = parseLink(visual.url);
     return [
       {
         number,

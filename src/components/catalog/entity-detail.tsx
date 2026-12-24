@@ -1,4 +1,4 @@
-import { TYPE_COLORS, type VisualType } from "@shared/guide";
+import { isFilterPicture, picturesOf, TYPE_COLORS, type VisualType } from "@shared/guide";
 import { openUrl } from "@shared/links";
 import { Link } from "@tanstack/react-router";
 import {
@@ -7,6 +7,7 @@ import {
   ExternalLinkIcon,
   FilterIcon,
   FlagIcon,
+  FolderIcon,
   FunctionSquareIcon,
   LightbulbIcon,
   LinkIcon,
@@ -18,11 +19,12 @@ import { useCatalog } from "@/catalog/catalog-context";
 import { DETAIL_COLUMNS, FIELD_LABELS, TEXT_HINTS } from "@/catalog/fields";
 import { type Entity, pathOf, scopeOf } from "@/catalog/model";
 import { linkTo } from "@/catalog/navigation";
-import { depthOf, TABLE_BY_NAME, type TableName, TEXT_COLUMNS } from "@/catalog/schema";
+import { TABLE_BY_NAME, TABLE_LABELS, type TableName, TERM_TYPES, TEXT_COLUMNS } from "@/catalog/schema";
 import { useSettings } from "@/catalog/settings";
 import { useServer } from "@/lib/server";
+import { plainText } from "@/lib/utils";
 import { AddChildButton, DeleteButton, EditButton } from "./editor/editor-actions";
-import { EntityIcon } from "./entity-chip";
+import { EntityIcon, KindBadge } from "./entity-chip";
 import { Markdown } from "./markdown";
 import { Panel } from "./panel";
 import { PowerBiPreview } from "./power-bi-preview";
@@ -76,7 +78,6 @@ const LONG_COLUMNS = new Set([
 ]);
 
 export function EntityHeader({ entity }: { entity: Entity }) {
-  const scope = scopeOf(entity);
   const url = openUrl(entity.url);
   return (
     <header>
@@ -86,14 +87,20 @@ export function EntityHeader({ entity }: { entity: Entity }) {
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2">
             <h1 className="text-2xl font-semibold tracking-tight break-words">{entity.name}</h1>
-            <span className="rounded bg-[color-mix(in_oklch,var(--entity)_12%,transparent)] px-1.5 py-0.5 text-xs font-medium text-[var(--entity)]">
-              {scope.singular[entity.level - 1]}
-            </span>
+            <KindBadge entity={entity} />
+            {entity.folder && (
+              <span className="text-muted-foreground flex items-center gap-1 text-xs">
+                <FolderIcon className="size-3.5" />
+                {entity.folder}
+              </span>
+            )}
             {entity.table === "visual" && <VisualTypeBadge type={entity.visualType as VisualType} />}
           </div>
           {entity.collection && <CollectionLink collection={entity.collection} />}
           {entity.description && entity.table !== "visual" && (
-            <p className="text-muted-foreground mt-1">{entity.description}</p>
+            <p className="text-muted-foreground mt-1">
+              <Bold text={entity.description} />
+            </p>
           )}
         </div>
         <div className="flex shrink-0 items-center gap-0.5">
@@ -142,7 +149,7 @@ function CollectionLink({ collection }: { collection: Entity }) {
 
 export function FormulaBlock({ entity }: { entity: Entity }) {
   const { editor } = useCatalog();
-  if (!entity.formula && !(editor && entity.table === "field")) return null;
+  if (!entity.formula && !(editor && entity.table === "measure")) return null;
   return (
     <Panel
       title="Formula"
@@ -198,7 +205,10 @@ function TextPanel(props: { entity: Entity; column: string; text: string; always
       action={<EditButton entity={entity} columns={[column]} label={`Edit ${label.toLowerCase()}`} />}
     >
       {text ? (
-        <Markdown>{text}</Markdown>
+        <>
+          <Markdown>{text}</Markdown>
+          {column === "filter_pane" && !picturesOf(text).length && <FilterPictures />}
+        </>
       ) : (
         <p className="text-muted-foreground text-sm">
           Nothing yet. {editor && TEXT_HINTS[column]} It is the <code className="font-mono">{column}</code> column of
@@ -206,6 +216,23 @@ function TextPanel(props: { entity: Entity; column: string; text: string; always
         </p>
       )}
     </Panel>
+  );
+}
+
+/** The pictures of the filters pane shared by every report that has none of its own. */
+function FilterPictures() {
+  const { catalog } = useCatalog();
+  const pictures = [...(catalog?.images ?? [])].filter(([name]) => isFilterPicture(name));
+  if (!pictures.length) return null;
+  return (
+    <div className="mt-4 border-t pt-4">
+      <p className="text-muted-foreground mb-2 text-xs">Shown with this text in the guides, as for every report:</p>
+      <div className="flex flex-wrap items-start gap-3">
+        {pictures.map(([name, src]) => (
+          <img key={name} src={src} alt={name} className="max-h-72 rounded border" />
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -249,7 +276,7 @@ export function ReportsBlock({ entity }: { entity: Entity }) {
 
 export function ExamplesBlock({ entity }: { entity: Entity }) {
   const { editor } = useCatalog();
-  const editable = editor && (entity.table === "term" || entity.table === "field");
+  const editable = editor && ["term", "column", "measure"].includes(entity.table);
   if (entity.examples.length === 0 && !editable) return null;
   return (
     <Panel
@@ -286,7 +313,9 @@ export function EntityList({ entities }: { entities: Entity[] }) {
               <EntityIcon entity={entity} className="size-7" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium">{entity.name}</span>
-                <span className="text-muted-foreground line-clamp-1 block text-xs">{entity.description}</span>
+                <span className="text-muted-foreground line-clamp-1 block text-xs">
+                  {plainText(entity.description)}
+                </span>
               </span>
             </Link>
           </li>
@@ -377,25 +406,48 @@ export function DetailsBlock({ entity }: { entity: Entity }) {
   );
 }
 
-export function ChildrenBlock({ entity }: { entity: Entity }) {
-  if (entity.level >= depthOf(entity.scope)) return null;
-  const scope = scopeOf(entity);
+/** Elements under a heading each: the terms by type, the measures by folder. In one block, without heading, otherwise. */
+export function groupsOf(entities: Entity[]): [string, Entity[]][] {
+  const groups = new Map<string, Entity[]>();
+  for (const entity of entities) {
+    const group = entity.termType || (entity.table === "measure" ? entity.folder || "No folder" : "");
+    groups.set(group, [...(groups.get(group) ?? []), entity]);
+  }
+  const order = (group: string) => (TERM_TYPES.includes(group) ? TERM_TYPES.indexOf(group) : TERM_TYPES.length);
+  return [...groups].sort(([a], [b]) => order(a) - order(b) || a.localeCompare(b));
+}
+
+export const childrenOf = (entity: Entity, table: TableName) =>
+  entity.children.filter((child) => child.table === table);
+
+export function ChildrenBlock({ entity, table }: { entity: Entity; table: TableName }) {
+  const children = childrenOf(entity, table);
+  const { singular, plural } = TABLE_LABELS[table];
   return (
     <Panel
-      title={`${scope.labels[entity.level]} · ${entity.children.length}`}
-      action={
-        <AddChildButton
-          table={(scope.levels as readonly TableName[])[entity.level] as TableName}
-          parent={entity}
-          label={`Add ${(scope.singular as readonly string[])[entity.level]?.toLowerCase()}`}
-        />
-      }
+      title={`${plural} · ${children.length}`}
+      action={<AddChildButton table={table} parent={entity} label={`Add ${singular.toLowerCase()}`} />}
     >
-      {entity.children.length === 0 ? (
-        <p className="text-muted-foreground text-sm">Nothing here yet.</p>
-      ) : (
-        <EntityList entities={entity.children} />
-      )}
+      {children.length === 0 && <p className="text-muted-foreground text-sm">Nothing here yet.</p>}
+      <div className="flex flex-col gap-5">
+        {groupsOf(children).map(([group, entities]) => (
+          <div key={group}>
+            {group && (
+              <h3 className="text-muted-foreground mb-1 px-2.5 text-xs">
+                {group} · {entities.length}
+              </h3>
+            )}
+            <EntityList entities={entities} />
+          </div>
+        ))}
+      </div>
     </Panel>
   );
 }
+
+/** A short text can stress a word or two: its **bold** is the only mark it takes. */
+const Bold = ({ text }: { text: string }) =>
+  text
+    .split(/\*\*(.+?)\*\*/g)
+    // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one text never move
+    .map((part, i) => (i % 2 ? <strong key={i}>{part}</strong> : plainText(part)));

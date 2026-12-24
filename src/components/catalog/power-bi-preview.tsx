@@ -1,5 +1,4 @@
 import { type SectionPreview, TYPE_COLORS } from "@shared/guide";
-import { splitUrls } from "@shared/links";
 import { ImageIcon, Loader2Icon, RefreshCwIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { type Entity, pathOf } from "@/catalog/model";
@@ -14,7 +13,7 @@ function requestOf(entity: Entity): PreviewRequest {
   return {
     pageUrl: page?.url,
     filters: report?.row.filters ?? "",
-    visuals: visuals.map((visual) => ({ name: visual.name, type: visual.visualType, urls: splitUrls(visual.url) })),
+    visuals: visuals.map((visual) => ({ name: visual.name, type: visual.visualType, url: visual.url })),
   };
 }
 

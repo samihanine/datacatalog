@@ -57,17 +57,26 @@ write and reads the file again instead.
 | Glossary    | `domain`     | `category` | `term`    |          |
 | Collections | `collection` |            |           |          |
 | Usage       | `report`     | `page`     | `section` | `visual` |
-| Dictionary  | `dataset`    | `table`    | `field`   |          |
+| Dictionary  | `dataset`    | `table`    | `column`  |          |
+|             |              | `measure`  |           |          |
+
+A `measure` is directly under its dataset, with a `folder_path` (`Sales / Growth`); the app shows it beside the columns, with
+its own icon. The two other sheets are `relation` and `image`: 14 in all.
 
 Every entity sheet has `<sheet>_name`, `description` (one or two short sentences) and `business_rules` (Markdown), and
-the names of its parents. `term` and `field` also have `fr_synonyms`, `en_synonyms` and `examples`.
+the names of its parents. `term`, `column` and `measure` also have `fr_synonyms`, `en_synonyms` and
+`examples`; `measure` has its `formula`.
+
+- A **term** has a `type`: `Business Object` (a concept), `KPI` (something calculated) or `Ref Data` (an attribute with a
+  finite list of values). Each has its color and icon, and the glossary filters on them.
 
 - A **collection** holds what several reports share, written once and used by each of their guides: `contacts`,
   `access`, `support`, `resources`, `faq`, `versions` (Markdown). A report belongs to one with `collection_name`.
 - A **report** also has `kpis`, `filter_pane` (Markdown) and `filters` (see below).
-- A **section** is one slide of the guide. A **visual** is one number and one frame on that slide. Its `url` cell can
-  hold several addresses (one per line) when several visuals share the number. Its `type` is the color of the frame:
-  `important` (green), `default` (black) or `danger` (red).
+- A **section** is one slide of the guide. A **visual** is one number and one frame on that slide. Its `url` holds one
+  address: two visuals are two rows. Its `type` is the color of the frame: `important` (green), `default` (black) or
+  `danger` (red).
+- An **image** is a picture in base64, cut in several rows because a cell holds 32,767 characters. The app writes them.
 
 In the Markdown columns, one `### Title` makes one block of the guide: a card, a KPI family, a numbered point.
 
@@ -90,12 +99,15 @@ They show on the **Relations** tab of both elements.
 | `examples`                   | Separated by `;` or a line break, so one example may contain commas                        |
 | `hexa_color_code`            | `#RRGGBB`                                                                                  |
 
-The Markdown columns support headings, **bold**, _italic_, lists, tables, links and images. A picture that must stay on
-this computer goes in the `images/` folder (never committed) and is written `![alt](images/name.png)`; in a guide only
-these PNG pictures are used.
+The Markdown columns support headings, **bold**, _italic_, lists, tables, links and images. A picture is
+added from the app (Settings › Images, or the button of the text editor), kept in the `image` sheet and written
+`![alt](images/name.png)`. A PNG in the `images/` folder of this repository (never committed) works too.
 
-Names only have to be unique under the same parent: two tables can both have a `Sales` field if they are not in the
-same dataset. That is why every sheet repeats the names of all its ancestors. Older files without those columns still work while the name is unique. Problems
+In `filter_pane`, the pictures named `filters-1.png`, `filters-2.png`… are used for every report that has none of its own.
+`<!-- zone 1 important: 0.1, 0.2, 0.3, 0.05 -->` in a block draws its numbered frame on a picture (picture, type, then x,
+y, width and height as fractions of the picture).
+
+Names only have to be unique under the same parent: two datasets can both have a `Sales` table. That is why every sheet repeats the names of all its ancestors. Older files without those columns still work while the name is unique. Problems
 such as a duplicate name, a bad url, type or filter, or a relation to a missing element are listed behind the warning
 button in the header.
 
@@ -109,7 +121,7 @@ match, ignoring case and accents. `⌘K` / `Ctrl+K` opens a quick search from an
 
 An element opens as a header (name, type, description, link to Power BI) followed by tabs. **Overview** is always
 there: the picture of the page, section or visual (signed in only), the business rules, then the other texts it has.
-The other tabs: its children, **Synonyms** (terms and fields), **Relations** (direct relations) and **Details**
+The other tabs: its children, **Synonyms** (terms, columns and measures), **Relations** (direct relations) and **Details**
 (authors, status, reliability, flag, comment and links). Opening a scope selects its first element.
 
 The level sidebar (light grey) starts with a filter box that finds elements of the scope by name (parents shown in grey). Below it is a tree: all level-1 items are always listed, and only the selected one shows its children (and the selected child its own), with a left guide line and a light background on the selected leaf.
@@ -135,8 +147,17 @@ The header tabs also remember where you were in each scope.
 
 ## 3e. Settings
 
-The gear in the header opens **Settings**: the editor switch, the **Microsoft sign-in**, the guides offered (PowerPoint
-with pictures, PowerPoint with live Power BI, web page, or none), the Excel file and the theme.
+The gear in the header opens **Settings**, in tabs:
+
+- **General**: the editor switch, the Excel file and the theme.
+- **Power BI**: the Microsoft sign-in, and **Add a report or a semantic model**. Paste its address: its pages and visuals,
+  or its tables, columns and measures, become draft rows with empty texts. Pasted again, only what is new is added. A
+  semantic model needs the Build permission; no data is read.
+- **User guides**: the files offered (PowerPoint with pictures, PowerPoint with live Power BI, web page, or none).
+- **PowerPoint export**: the slides to leave out (filters pane, on-page filters, agenda…) and the color of the numbers.
+- **Images**: the pictures kept in the Excel file.
+- **AI prompt**: the instructions to give an AI with the Excel file: what each sheet holds, what is shown in the guides,
+  how to write each cell. The sheets and columns come from `src/catalog/schema.ts`.
 
 ## 4. Power BI
 
@@ -148,8 +169,8 @@ Without it the app has no picture, but every "Open in Power BI" button works.
   of the frames are read in Power BI: a visual that moves is followed, nothing is typed.
 - **Check against Power BI** (on a report): the pages and visuals Power BI has and the catalog does not, those that no
   longer exist, those without a description or a url. Tick what to add as drafts; nothing is deleted for you.
-- **User guide** (on a report): takes the pictures, says what to look at (a visual not found, a view shown under 60 %
-  of its real size and hard to read…), then gives the files:
+- **User guide** (on a report): takes the pictures, says what to look at (a visual not found, a section too tall to
+  be read…), then gives the files:
 
 | File                 | For                                                                                           |
 | -------------------- | --------------------------------------------------------------------------------------------- |
@@ -172,6 +193,7 @@ src/                     The app (React)
 server/                  The local server (Bun), only reachable from this computer
   auth.ts                Microsoft sign-in
   capture.ts             Report pages pictured by a headless browser
+  model.ts               What a semantic model holds, read with DAX
   sections.ts            A section cut out of its page, with its frames
   pptx.ts, live.ts       The PowerPoint, and its live visuals
   html.ts                The web page

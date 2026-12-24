@@ -21,8 +21,13 @@ interface ReportInfo {
 /** Replaced by `bun run demo`. */
 export const liveSource = {
   tenant,
-  async get<T>(path: string): Promise<T> {
-    const response = await fetch(`${API}${path}`, { headers: { Authorization: `Bearer ${await accessToken()}` } });
+  /** `body`: for a query, which Power BI takes as a POST. */
+  async get<T>(path: string, body?: unknown): Promise<T> {
+    const response = await fetch(`${API}${path}`, {
+      method: body ? "POST" : "GET",
+      headers: { Authorization: `Bearer ${await accessToken()}`, "Content-Type": "application/json" },
+      body: body ? JSON.stringify(body) : undefined,
+    });
     if (!response.ok) throw new Error(`Power BI answered ${response.status} to ${path}`);
     return (await response.json()) as T;
   },
@@ -45,21 +50,23 @@ export interface LiveReport {
   tenant?: string;
 }
 
-/** What the add-ins of a report share. */
-export async function liveReport(link: PowerBiLink): Promise<LiveReport> {
+/** What the API says of a report, wherever it is; nothing when it is only shared for viewing. */
+export async function reportInfo(link: PowerBiLink): Promise<ReportInfo> {
   const places = [
     ...(link.app ? [`/apps/${link.app}/reports/${link.report}`] : []),
     ...(link.group ? [`/groups/${link.group}/reports/${link.report}`] : []),
     `/reports/${link.report}`,
   ];
-  let info: ReportInfo = {};
   for (const path of places) {
     const found = await liveSource.get<ReportInfo>(path).catch(() => undefined);
-    if (found) {
-      info = found;
-      break;
-    }
+    if (found) return found;
   }
+  return {};
+}
+
+/** What the add-ins of a report share. */
+export async function liveReport(link: PowerBiLink): Promise<LiveReport> {
+  const info = await reportInfo(link);
   let config = configOf(info.embedUrl);
   if (!config) {
     // A report the API does not read (shared for viewing only): any other one is on the same cluster.

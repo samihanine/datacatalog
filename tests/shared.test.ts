@@ -1,6 +1,6 @@
 import { parseFilters, powerBiFilters } from "@shared/filters";
-import { splitBlocks } from "@shared/guide";
-import { linkUrl, openUrl, parseLink, splitUrls } from "@shared/links";
+import { isFilterPicture, picturesOf, splitBlocks, withoutComments, zonesOf } from "@shared/guide";
+import { datasetUrl, linkUrl, openUrl, parseDatasetLink, parseLink, splitUrls } from "@shared/links";
 import { describe, expect, it } from "vitest";
 import { matchPlaces } from "../server/places";
 import { fitSize, paragraphs, tableOf } from "../server/text";
@@ -21,6 +21,14 @@ describe("Power BI addresses", () => {
       `https://app.powerbi.com/groups/${A}/reports/${B}/p1?pbi_source=shareVisual&visual=v1`,
     );
     expect(parseLink(linkUrl({ report: B, page: "p1", visual: "v1" }))).toMatchObject({ report: B, visual: "v1" });
+  });
+  it("tells a semantic model from a report", () => {
+    const link = { dataset: B, group: A };
+    expect(parseDatasetLink(datasetUrl(link))).toEqual(link);
+    expect(parseDatasetLink(`https://app.powerbi.com/groups/me/datasets/${B}/details?x=1`)).toEqual({ dataset: B });
+    expect(parseLink(datasetUrl(link))).toBeUndefined();
+    expect(parseDatasetLink(linkUrl({ report: B, group: A }))).toBeUndefined();
+    expect(parseDatasetLink(`https://example.org/datasets/${B}`)).toBeUndefined();
   });
   it("refuses another site, and splits a cell with several", () => {
     expect(parseLink(`https://powerbi.com.example.org/reports/${B}`)).toBeUndefined();
@@ -77,5 +85,18 @@ describe("places of the visuals", () => {
     const { places, missing } = matchPlaces(known, [{ x: 300, y: 200, w: 100, h: 50, hx: 300, hy: 200 }]);
     expect(missing).toBe(0);
     expect(places.get("a")).toMatchObject({ x: 300, y: 200, w: 100, h: 50 });
+  });
+});
+
+describe("the filters pane", () => {
+  it("reads the frames written as comments, and hides them", () => {
+    const text = "Choose a zone.\n<!-- zone 2 danger: 0.1, 0.2, 0.5, 0.25 -->\n<!-- zone 1: a, b -->";
+    expect(zonesOf(text)).toEqual([{ picture: 2, type: "danger", x: 0.1, y: 0.2, w: 0.5, h: 0.25 }]);
+    expect(withoutComments(text)).toBe("Choose a zone.");
+  });
+
+  it("knows the local pictures of a text and the default ones", () => {
+    expect(picturesOf("![a](images/one.png) ![b](https://example.com/two.png)")).toEqual(["one.png"]);
+    expect(["filters.png", "filters-2.png", "my-filters.png"].map(isFilterPicture)).toEqual([true, true, false]);
   });
 });

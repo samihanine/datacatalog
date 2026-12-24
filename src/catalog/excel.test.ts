@@ -1,5 +1,6 @@
 import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
+import { saveImage } from "./edit";
 import {
   analyzeWorkbook,
   createWorkbook,
@@ -10,6 +11,7 @@ import {
   setupWorkbook,
   validations,
 } from "./excel";
+import { buildCatalog } from "./model";
 import { SAMPLE_DATA } from "./sample-data";
 import { TABLES } from "./schema";
 
@@ -21,10 +23,10 @@ describe("excel workbook", () => {
     wb.addWorksheet("Sheet1");
     const report = analyzeWorkbook(wb);
     expect(report.isEmpty).toBe(true);
-    expect(report.missingSheets).toHaveLength(12);
+    expect(report.missingSheets).toHaveLength(14);
   });
 
-  it("creates the 12 sheets with sample data and drops the blank default sheet", async () => {
+  it("creates the 14 sheets with sample data and drops the blank default sheet", async () => {
     const wb = new ExcelJS.Workbook();
     wb.addWorksheet("Sheet1");
     setupWorkbook(wb, { sampleData: true });
@@ -113,7 +115,7 @@ describe("excel workbook", () => {
     const twice = await roundTrip(once);
     const model = validations(twice.getWorksheet("term") as ExcelJS.Worksheet).model;
     const keys = Object.keys(model).filter((k) => model[k]);
-    expect(new Set(keys.map((k) => k.replace(/\d+.*/, "")))).toEqual(new Set(["A", "B", "J", "M", "N"]));
+    expect(new Set(keys.map((k) => k.replace(/\d+.*/, "")))).toEqual(new Set(["A", "B", "D", "K", "N", "O"]));
     expect(model.A2?.formulae?.[0]).toBe("'domain'!$A$2:$A$2000");
   });
 
@@ -191,5 +193,50 @@ describe("excel workbook", () => {
       url: "https://example.com",
     });
     expect(analyzeWorkbook(loaded)).toMatchObject({ oldSheets: [], needsSetup: false });
+  });
+
+  it("cuts the former field sheet in columns and measures, with their relations", async () => {
+    const wb = new ExcelJS.Workbook();
+    wb.addWorksheet("dataset").addRows([["dataset_name"], ["Sales"]]);
+    wb.addWorksheet("table").addRows([
+      ["dataset_name", "table_name"],
+      ["Sales", "Orders"],
+    ]);
+    wb.addWorksheet("domain").addRows([["domain_name"], ["Trade"]]);
+    wb.addWorksheet("field").addRows([
+      ["dataset_name", "table_name", "field_name", "description", "business_rules", "formula", "owner"],
+      ["Sales", "Orders", "amount", "An amount", "", "", "Alice"],
+      ["Sales", "Orders", "Total", "The total", "Rule", "SUM(Orders[amount])", "Bob"],
+    ]);
+    wb.addWorksheet("relation").addRows([
+      ["from_type", "from_path", "to_type", "to_path"],
+      ["domain", "Trade", "field", "Sales > Orders > Total"],
+      ["field", "Sales > Orders > amount", "domain", "Trade"],
+    ]);
+    expect(analyzeWorkbook(wb).oldSheets).toEqual(["field"]);
+    setupWorkbook(wb, { sampleData: false });
+    formatWorkbook(wb);
+    const loaded = await roundTrip(wb);
+    expect(loaded.getWorksheet("field")).toBeUndefined();
+    const data = readCatalogData(loaded);
+    expect(data.column).toMatchObject([{ table_name: "Orders", column_name: "amount", owner: "Alice" }]);
+    expect(data.measure).toMatchObject([
+      { dataset_name: "Sales", measure_name: "Total", folder_path: "Orders", formula: "SUM(Orders[amount])" },
+    ]);
+    const catalog = buildCatalog(data);
+    expect(catalog.issues).toEqual([]);
+    expect(catalog.roots.dictionary[0]?.children.map((e) => e.table)).toEqual(["table", "measure"]);
+    expect([...catalog.relations.values()].map((list) => list.length).sort()).toEqual([1, 1, 2]);
+  });
+
+  it("keeps a picture larger than a cell, and gives it back whole", async () => {
+    const wb = createWorkbook({ sampleData: false });
+    const base64 = "abcd".repeat(20_000);
+    saveImage(wb, "filters-1.png", "old");
+    saveImage(wb, "filters-1.png", base64);
+    formatWorkbook(wb);
+    const data = readCatalogData(await roundTrip(wb));
+    expect(data.image).toHaveLength(3);
+    expect(buildCatalog(data).images.get("filters-1.png")).toBe(`data:image/png;base64,${base64}`);
   });
 });

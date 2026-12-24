@@ -1,10 +1,10 @@
 import { parseFilters } from "@shared/filters";
-import { splitUrls } from "@shared/links";
+import { picturesOf } from "@shared/guide";
 import { useNavigate } from "@tanstack/react-router";
 import { ChevronRightIcon, Loader2Icon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useCatalog } from "@/catalog/catalog-context";
-import { addEntity, derivedColumns, updateEntity } from "@/catalog/edit";
+import { addEntity, derivedColumns, saveImage, updateEntity } from "@/catalog/edit";
 import type { Row } from "@/catalog/excel";
 import {
   COLOR_PALETTE,
@@ -22,13 +22,16 @@ import {
   DEFAULT_FLAG,
   DEFAULT_RELIABILITY,
   DEFAULT_STATUS,
+  DEFAULT_TERM_TYPE,
   DEFAULT_VISUAL_TYPE,
   FLAGS,
   nameColumn,
   RELIABILITIES,
   SCOPE_BY_ID,
   TABLE_BY_NAME,
+  TABLE_LABELS,
   type TableName,
+  TERM_TYPES,
   VISUAL_TYPES,
 } from "@/catalog/schema";
 import { Button } from "@/components/ui/button";
@@ -59,8 +62,7 @@ interface Props {
 }
 
 export function EntityFormDialog({ open, onOpenChange, table, entity, parent, columns, title }: Props) {
-  const scope = SCOPE_BY_ID[TABLE_BY_NAME[table].scope ?? "glossary"];
-  const label = scope.singular[(TABLE_BY_NAME[table].level ?? 1) - 1] ?? "";
+  const label = TABLE_LABELS[table].singular;
   const heading = title ?? (entity ? `Edit ${label.toLowerCase()}` : `New ${label.toLowerCase()}`);
   return (
     <Modal open={open} onOpenChange={onOpenChange} title={heading} description={entity ? entity.name : undefined}>
@@ -95,6 +97,7 @@ function EntityForm({
       initial.reliability = DEFAULT_RELIABILITY;
       initial.flag = DEFAULT_FLAG;
       if (table === "visual") initial.type = DEFAULT_VISUAL_TYPE;
+      if (table === "term") initial.type = DEFAULT_TERM_TYPE;
     }
     if (def.parentColumn) initial[def.parentColumn] = (adding ? parent : entity?.parent)?.key ?? "";
     if (adding) {
@@ -103,15 +106,17 @@ function EntityForm({
     }
     return initial;
   });
+  /** Pictures added to the texts, saved in the workbook with them. */
+  const [images, setImages] = useState(new Map<string, string>());
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
   const set = (column: string) => (value: string) => setValues((v) => ({ ...v, [column]: value }));
 
   const parents = useMemo(() => {
     if (!catalog || !def.level || def.level < 2) return [];
-    const parentTable = scope.levels[def.level - 2] as TableName;
+    const parentTable = def.parentColumn?.replace(/_name$/, "");
     return [...catalog.byKey.values()].filter((e) => e.table === parentTable);
-  }, [catalog, def.level, scope.levels]);
+  }, [catalog, def.level, def.parentColumn]);
 
   const errors = useMemo(() => {
     const found: Record<string, string> = {};
@@ -123,7 +128,7 @@ function EntityForm({
           // Names only have to be unique under the same parent.
           const chosen = def.parentColumn ? catalog.byKey.get(values[def.parentColumn] ?? "") : undefined;
           const siblings = def.level === 1 ? catalog.roots[scope.id] : (chosen?.children ?? []);
-          const taken = siblings.find((e) => e.name === value && e !== entity);
+          const taken = siblings.find((e) => e.name === value && e.table === table && e !== entity);
           if (!value) found[column] = "A name is required.";
           else if (taken)
             found[column] =
@@ -138,10 +143,6 @@ function EntityForm({
           break;
         case "url":
           if (value && !/^https?:\/\/\S+$/i.test(value)) found[column] = "Start with http:// or https://.";
-          break;
-        case "visual_urls":
-          if (splitUrls(value).some((url) => !/^https?:\/\/\S+$/i.test(url)))
-            found[column] = "Every link must start with http:// or https://.";
           break;
         case "filters": {
           const [line] = parseFilters(value).errors;
@@ -179,7 +180,12 @@ function EntityForm({
     const name = row[nameColumn(table)] ?? entity?.name ?? "";
     setSaving(true);
     const ok = await mutate(
-      (wb) => (entity ? updateEntity(wb, entity, row, newParent) : addEntity(wb, table, row)),
+      (wb) => {
+        for (const [image, base64] of images)
+          if (Object.values(row).some((text) => picturesOf(text).includes(image))) saveImage(wb, image, base64);
+        if (entity) updateEntity(wb, entity, row, newParent);
+        else addEntity(wb, table, row);
+      },
       entity ? `Saved “${name}”` : `Added “${name}”`,
     );
     setSaving(false);
@@ -189,7 +195,7 @@ function EntityForm({
     if (adding || name !== entity?.name || finalParent !== entity?.parent) {
       // The address names the element, so open it again under its new name or parent.
       const names = [...(finalParent ? pathNames(finalParent) : []), name];
-      void navigate({ to: "/$scope", params: { scope: scope.id }, search: selectionOf(names) });
+      void navigate({ to: "/$scope", params: { scope: scope.id }, search: selectionOf(names, table) });
     }
   };
 
@@ -198,7 +204,7 @@ function EntityForm({
     const value = values[column] ?? "";
     const error = submitted || kind === "name" ? errors[column] : undefined;
     const labelText =
-      FIELD_LABELS[column] ?? (kind === "name" ? `${scope.singular[(def.level ?? 1) - 1]} name` : parentLabel(column));
+      FIELD_LABELS[column] ?? (kind === "name" ? `${TABLE_LABELS[table].singular} name` : parentLabel(column));
     switch (kind) {
       case "name":
         return (
@@ -214,7 +220,12 @@ function EntityForm({
       case "parent":
         return (
           <Field key={column} label={labelText} error={error}>
-            <ParentSelect parents={parents} value={value} onChange={set(column)} grouped={(def.level ?? 1) >= 3} />
+            <ParentSelect
+              parents={parents}
+              value={value}
+              onChange={set(column)}
+              grouped={parents.some((p) => p.parent)}
+            />
           </Field>
         );
       case "collection":
@@ -239,7 +250,12 @@ function EntityForm({
       case "markdown":
         return (
           <Field key={column} label={labelText} hint={TEXT_HINTS[column]}>
-            <MarkdownInput value={value} onChange={set(column)} />
+            <MarkdownInput
+              value={value}
+              onChange={set(column)}
+              images={images}
+              onImage={(image, base64) => setImages((all) => new Map(all).set(image, base64))}
+            />
           </Field>
         );
       case "color":
@@ -250,31 +266,35 @@ function EntityForm({
         );
       case "url":
         return (
-          <Field key={column} label={labelText} error={error}>
-            <TextInput
-              type="url"
-              value={value}
-              onChange={(event) => set(column)(event.target.value)}
-              placeholder="https://…"
-              aria-invalid={Boolean(error)}
-            />
-          </Field>
-        );
-      case "visual_urls":
-        return (
           <Field
             key={column}
             label={labelText}
             error={error}
-            hint="In Power BI: … › Share › Link to this visual. Several links, one per line, share the same number."
+            hint={table === "visual" ? "In Power BI: … › Share › Link to this visual. One link per visual." : undefined}
           >
-            <textarea
+            <TextInput
+              type="url"
               value={value}
-              rows={3}
               onChange={(event) => set(column)(event.target.value)}
-              placeholder="https://app.powerbi.com/…"
-              className={inputClass}
+              placeholder={table === "visual" ? "https://app.powerbi.com/…" : "https://…"}
+              aria-invalid={Boolean(error)}
             />
+          </Field>
+        );
+      case "term_type":
+        return (
+          <Field
+            key={column}
+            label={labelText}
+            hint="Business Object: a concept. KPI: something calculated. Ref Data: an attribute with a finite list of values."
+          >
+            <ChoiceSelect value={value} onChange={set(column)} options={TERM_TYPES} fallback={DEFAULT_TERM_TYPE} />
+          </Field>
+        );
+      case "folder":
+        return (
+          <Field key={column} label={labelText} hint="Subfolders are separated by a slash: Sales/Growth.">
+            <TextInput value={value} onChange={(event) => set(column)(event.target.value)} placeholder="Sales/Growth" />
           </Field>
         );
       case "visual_type":

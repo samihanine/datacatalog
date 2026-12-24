@@ -5,7 +5,7 @@ import { useCatalog } from "@/catalog/catalog-context";
 import { deleteEntity, deletionImpact } from "@/catalog/edit";
 import { type Entity, pathOf, scopeOf } from "@/catalog/model";
 import { selectionOf } from "@/catalog/navigation";
-import type { TableName } from "@/catalog/schema";
+import { TABLE_LABELS, type TableName } from "@/catalog/schema";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { cn } from "@/lib/utils";
@@ -156,7 +156,7 @@ function DeleteForm({ entity, onClose }: { entity: Entity; onClose: () => void }
     <>
       <div className="flex flex-col gap-2 px-5 py-4 text-sm">
         <p>
-          This removes the {scope.singular[entity.level - 1]?.toLowerCase()} from the{" "}
+          This removes the {TABLE_LABELS[entity.table].singular.toLowerCase()} from the{" "}
           <code className="font-mono text-xs">{entity.table}</code> sheet of your Excel file.
         </p>
         {(impact.descendants > 0 || impact.links > 0) && (

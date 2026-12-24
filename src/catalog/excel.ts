@@ -6,6 +6,7 @@ import {
   ENTITY_TABLES,
   FLAGS,
   nameColumn,
+  PATH_SEPARATOR,
   RELIABILITIES,
   referencedTable,
   STATUSES,
@@ -14,7 +15,7 @@ import {
   type TableDef,
   type TableName,
   TEXT_COLUMNS,
-  VISUAL_TYPES,
+  TYPES,
 } from "./schema";
 
 export type Row = Record<string, string>;
@@ -114,8 +115,11 @@ export interface StructureReport {
   isEmpty: boolean;
   missingSheets: TableName[];
   missingColumns: { table: TableName; columns: string[] }[];
-  /** Sheets of the first version: `summary` and `description` become `description` and `business_rules`. */
-  oldSheets: TableName[];
+  /**
+   * Sheets of an earlier version: their `summary` and `description` become `description` and `business_rules`, and the
+   * rows of `field` go to `column` and `measure`.
+   */
+  oldSheets: string[];
   needsSetup: boolean;
 }
 
@@ -136,7 +140,7 @@ export function analyzeWorkbook(wb: ExcelJS.Workbook): StructureReport {
   const isEmpty = wb.worksheets.every(sheetIsBlank);
   const missingSheets: TableName[] = [];
   const missingColumns: StructureReport["missingColumns"] = [];
-  const oldSheets: TableName[] = [];
+  const oldSheets: string[] = findSheet(wb, "field") ? ["field"] : [];
   for (const def of TABLES) {
     const ws = findSheet(wb, def.name);
     if (!ws) {
@@ -160,8 +164,12 @@ export function analyzeWorkbook(wb: ExcelJS.Workbook): StructureReport {
   };
 }
 
-/** Renames the columns of a workbook of the first version. The texts keep their place: only the headers change. */
+/**
+ * Renames the columns of a workbook of the first version. The texts keep their place: only the headers change. Then
+ * the `field` sheet, which held columns and measures together, is cut in two.
+ */
 export function convertWorkbook(wb: ExcelJS.Workbook) {
+  splitFields(wb);
   for (const def of TABLES) {
     const ws = findSheet(wb, def.name);
     if (!ws) continue;
@@ -175,12 +183,58 @@ export function convertWorkbook(wb: ExcelJS.Workbook) {
   }
 }
 
+/** A field with a formula was a measure: it leaves its table, whose name becomes its folder. The others are columns. */
+function splitFields(wb: ExcelJS.Workbook) {
+  const old = findSheet(wb, "field");
+  if (!old) return;
+  const { headers, rows } = readSheet(old);
+  const renamed = isOldSheet(headers) ? RENAMED : {};
+  const measures: Row[] = [];
+  const columns: Row[] = [];
+  const paths = new Map<string, { type: string; path: string }>();
+  for (const { field_name = "", formula, ...rest } of rows) {
+    const row = Object.fromEntries(Object.entries(rest).map(([key, value]) => [renamed[key] ?? key, value]));
+    const path = [row.dataset_name, row.table_name, field_name].join(PATH_SEPARATOR);
+    if (formula) {
+      const { table_name: folder_path = "", ...measure } = row;
+      measures.push({ ...measure, measure_name: field_name, folder_path, formula });
+      paths.set(path, { type: "measure", path: [row.dataset_name, field_name].join(PATH_SEPARATOR) });
+    } else {
+      columns.push({ ...row, column_name: field_name });
+      paths.set(path, { type: "column", path });
+    }
+  }
+  for (const [name, list] of [
+    ["column", columns],
+    ["measure", measures],
+  ] as const) {
+    const def = TABLE_BY_NAME[name];
+    const ws = findSheet(wb, name) ?? wb.addWorksheet(name);
+    const before = readSheet(ws);
+    const extra = [...new Set(list.flatMap((row) => Object.keys(row)))].filter((key) => !def.columns.includes(key));
+    const known = tableHeaders(before.headers);
+    const all = [...known, ...[...def.columns, ...extra].filter((key) => !known.includes(key))];
+    writeTable(ws, def, all, 1, [...before.rows, ...list]);
+  }
+  const relation = findSheet(wb, "relation");
+  const at = relation ? readSheet(relation).headers : [];
+  relation?.eachRow((row) => {
+    for (const side of ["from", "to"]) {
+      const [type, path] = [row.getCell(at.indexOf(`${side}_type`) + 1), row.getCell(at.indexOf(`${side}_path`) + 1)];
+      if (cellText(type.value) !== "field") continue;
+      const next = paths.get(cellText(path.value));
+      type.value = next?.type ?? "column";
+      if (next) path.value = next.path;
+    }
+  });
+  wb.removeWorksheet(old.id);
+}
+
 /** Columns whose cells take one of a fixed list of values. */
 const LITERAL_LISTS: Record<string, string[]> = {
   status: STATUSES,
   reliability: RELIABILITIES,
   flag: FLAGS,
-  type: VISUAL_TYPES,
   from_type: ENTITY_TABLES.map((t) => t.name),
   to_type: ENTITY_TABLES.map((t) => t.name),
 };
@@ -197,6 +251,7 @@ const COLUMN_WIDTHS: Record<string, number> = {
   flag: 14,
   comment: 40,
   links: 40,
+  folder_path: 28,
   from_path: 44,
   to_path: 44,
 };
@@ -438,7 +493,7 @@ export function formatWorkbook(wb: ExcelJS.Workbook): boolean {
       // Dropdown lists: fixed values for status and relation types, the other sheet's names for references.
       const ownLetter = columnLetter(col);
       const address = `${ownLetter}2:${ownLetter}${VALIDATION_ROWS}`;
-      const literal = LITERAL_LISTS[header];
+      const literal = header === "type" ? TYPES[def.name] : LITERAL_LISTS[header];
       const target = referencedTable(header);
       let formula: string | undefined;
       let message = "";

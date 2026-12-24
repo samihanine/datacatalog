@@ -2,10 +2,19 @@
  * The guide as one HTML file: styles, script and pictures inside, nothing loaded from elsewhere. It opens from a mail
  * or a shared folder, without a server and without a Power BI licence.
  */
-import { type Guide, type GuideTerm, splitBlocks, TYPE_COLORS } from "@shared/guide";
+import {
+  type Guide,
+  type GuideTerm,
+  picturesOf,
+  splitBlocks,
+  TYPE_COLORS,
+  withoutComments,
+  withoutPictures,
+  zonesOf,
+} from "@shared/guide";
 import { linkUrl } from "@shared/links";
 import { Marked } from "marked";
-import { type BuiltSection, localPicture } from "./pptx";
+import { type BuiltSection, filterPictures, localPicture } from "./pptx";
 import { cutOut } from "./sections";
 
 const escapeHtml = (text: string) =>
@@ -28,14 +37,14 @@ const markdown = new Marked({
       return url ? `<a href="${url}" target="_blank" rel="noopener noreferrer">${inner}</a>` : inner;
     },
     image: ({ href, text }) => {
-      const picture = pictures.get(href);
+      const picture = pictures.get(href.replace(/^\/?images\//, ""));
       return picture ? `<img src="${picture}" alt="${escapeHtml(text)}">` : escapeHtml(text);
     },
   },
 });
 /** The local pictures of the texts, read before the page is written. */
 const pictures = new Map<string, string>();
-const md = (text: string) => markdown.parse(text, { async: false });
+const md = (text: string) => markdown.parse(withoutComments(text), { async: false });
 
 const slug = (...parts: (string | number)[]) =>
   parts
@@ -69,6 +78,35 @@ function cards(text: string) {
   return `${head}<div class="cards">${items.join("")}</div>`;
 }
 
+const pngUrl = (png: Uint8Array) => `data:image/png;base64,${Buffer.from(png).toString("base64")}`;
+
+/** The pictures of the filters pane with their frames, then what each number says. */
+async function filterPane(guide: Guide) {
+  const text = withoutPictures(guide.report.filterPane);
+  if (!text) return "";
+  const { pictures: shown } = await filterPictures(guide);
+  if (!shown.length) return cards(text);
+  const { heading, blocks } = splitBlocks(text);
+  const items = blocks.map((block, i) => ({ block, n: `filter-${i + 1}`, i, zones: zonesOf(block.body) }));
+  const colorOf = ({ zones }: (typeof items)[number]) => TYPE_COLORS[zones[0]?.type ?? "default"];
+  const images = shown.map(({ data }, p) => {
+    const frames = items.flatMap((item) =>
+      item.zones
+        .filter((zone) => zone.picture === p + 1)
+        .map((zone) => {
+          const place = [zone.x, zone.y, zone.w, zone.h].map((n) => `${(n * 100).toFixed(2)}%`);
+          return `<a class="frame" data-n="${item.n}" href="#${item.n}" title="${escapeHtml(item.block.title)}" style="left:${place[0]};top:${place[1]};width:${place[2]};height:${place[3]};--c:${colorOf(item)}"><b>${item.i + 1}</b></a>`;
+        }),
+    );
+    return `<div class="view"><img src="${pngUrl(data)}" alt="Filters pane">${frames.join("")}</div>`;
+  });
+  const legend = items.map(
+    (item) =>
+      `<li id="${item.n}" data-n="${item.n}" style="--c:${colorOf(item)}"><b class="dot">${item.i + 1}</b><div><h4>${escapeHtml(item.block.title)}</h4>${md(item.block.body)}</div></li>`,
+  );
+  return `${heading ? `<h3>${escapeHtml(heading)}</h3>` : ""}<div class="split"><ol class="legend">${legend.join("")}</ol><div class="panes">${images.join("")}</div></div>`;
+}
+
 const termHtml = (term: GuideTerm) =>
   `<div class="card" id="${slug("term", term.name)}"><h3>${escapeHtml(term.name)} <small>${escapeHtml(term.kind)}</small></h3>${md(term.description)}${md(term.rules)}</div>`;
 
@@ -95,12 +133,13 @@ ${md(section.description)}<div class="split"><ol class="legend">${items.join("")
 
 export async function guideHtml(guide: Guide, sections: BuiltSection[]): Promise<string> {
   const { report, collection } = guide;
+  pictures.clear();
   const texts = [report, ...(collection ? [collection] : []), ...guide.pages].flatMap((part) => Object.values(part));
   for (const text of texts) {
     if (typeof text !== "string") continue;
-    for (const [, src] of text.matchAll(/!\[[^\]]*\]\(([^)\s]+)/g)) {
-      const file = src && !pictures.has(src) ? await localPicture(src) : undefined;
-      if (src && file) pictures.set(src, `data:image/png;base64,${Buffer.from(file).toString("base64")}`);
+    for (const name of picturesOf(text)) {
+      const file = await localPicture(guide, name);
+      if (file) pictures.set(name, pngUrl(file));
     }
   }
   const [logo, cover] = await Promise.all([asset("logo.png", "image/png"), asset("cover.jpg", "image/jpeg")]);
@@ -108,7 +147,7 @@ export async function guideHtml(guide: Guide, sections: BuiltSection[]): Promise
   const overview = [
     card("rules", "Key points", cards(report.rules)),
     card("kpis", "KPIs", cards(report.kpis)),
-    card("filters", "Filters", cards(report.filterPane)),
+    card("filters", "Filters", await filterPane(guide)),
   ];
   const shared = collection
     ? [
@@ -168,6 +207,7 @@ h1{font-size:34px;font-weight:400;margin:0;line-height:1.2}.cover p{margin:6px 0
 .split{display:grid;grid-template-columns:minmax(250px,340px) minmax(0,1fr);gap:24px;align-items:start}.legend{list-style:none;margin:0;padding:0;border:1px solid #d0d0d0}.legend li{display:grid;grid-template-columns:28px 1fr;gap:10px;padding:12px;border-left:3px solid transparent;cursor:default}.legend li.on{border-left-color:var(--c);background:#faf8f4}.legend p,.legend ul{margin:4px 0}.legend ul{padding-left:18px}.legend ul li{display:list-item;padding:0;border:0}
 .dot,.frame b{background:var(--c);color:#fff;border-radius:50%;width:26px;height:26px;display:grid;place-items:center;font-size:13px;font-weight:600}
 .view{position:relative;margin-top:12px}.view img{display:block;width:100%;border:1px solid var(--line)}.frame{position:absolute;border:2px solid var(--c);transition:box-shadow .15s}.frame b{position:absolute;left:-13px;top:-13px;box-shadow:0 0 0 2px #fff}.frame.on,.frame:hover,.frame:focus-visible{box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 30%,transparent);outline:0}
+.panes{display:flex;flex-wrap:wrap;gap:22px;align-items:flex-start}.panes .view{max-width:280px}
 .open{font-size:13px;font-weight:400;color:var(--gold);white-space:nowrap}a{color:var(--gold)}.chip{display:inline-block;border:1px solid var(--line);border-radius:4px;padding:2px 8px;font-size:13px;text-decoration:none}
 table{border-collapse:collapse}th{background:var(--gold);color:#fff;text-align:left}th,td{padding:6px 12px;border:1px solid var(--line)}img{max-width:100%}[hidden]{display:none!important}
 @media(max-width:1000px){body{display:block}nav{position:static;height:auto;border:0}main{padding:0 18px 60px}.split,.cover{grid-template-columns:1fr}}

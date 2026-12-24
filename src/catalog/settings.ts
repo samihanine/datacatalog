@@ -1,4 +1,4 @@
-import type { ExportFormat } from "@shared/guide";
+import { type ExportFormat, PPTX_DEFAULTS, type PptxOptions } from "@shared/guide";
 import { useSyncExternalStore } from "react";
 
 export interface Settings {
@@ -6,10 +6,12 @@ export interface Settings {
   preview: boolean;
   /** The guides offered on a report; none hides the button. */
   exports: ExportFormat[];
+  /** What the PowerPoint guides hold. */
+  pptx: PptxOptions;
 }
 
 const KEY = "datacatalog:settings";
-const DEFAULTS: Settings = { preview: true, exports: ["pptx", "pptx-live", "html"] };
+const DEFAULTS: Settings = { preview: true, exports: ["pptx", "pptx-live", "html"], pptx: PPTX_DEFAULTS };
 
 const read = (): Settings => {
   try {

@@ -1,12 +1,26 @@
+import { withoutComments } from "@shared/guide";
 import { ImageOffIcon } from "lucide-react";
-import { type ComponentProps, useState } from "react";
+import { type ComponentProps, createContext, useContext, useState } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { useCatalog } from "@/catalog/catalog-context";
 import { cn } from "@/lib/utils";
 
-/** Images come from public URLs or from the local images/ folder (served by the app): they load lazily and show their alt text if the URL is broken. */
-function MarkdownImage({ src, alt }: ComponentProps<"img">) {
+/** Pictures added in the form being filled, not in the workbook yet: name → base64. */
+const NONE = new Map<string, string>();
+const NewImages = createContext(NONE);
+
+/**
+ * Images come from the workbook, from the local images/ folder (served by the app) or from public URLs: they load
+ * lazily and show their alt text if the URL is broken.
+ */
+function MarkdownImage({ src: address, alt }: ComponentProps<"img">) {
+  const { catalog } = useCatalog();
+  const added = useContext(NewImages);
   const [failed, setFailed] = useState(false);
+  const name = /^\/?images\/(.+)$/.exec(String(address ?? ""))?.[1] ?? "";
+  const fresh = added.get(name);
+  const src = fresh ? `data:image/png;base64,${fresh}` : (catalog?.images.get(name) ?? address);
   if (failed || !src) {
     return (
       <span className="text-muted-foreground my-4 flex items-center gap-2 rounded-xl border border-dashed px-4 py-6 text-sm">
@@ -36,7 +50,15 @@ const components: Components = {
   ),
 };
 
-export function Markdown({ children, className }: { children: string; className?: string }) {
+export function Markdown({
+  children,
+  className,
+  images,
+}: {
+  children: string;
+  className?: string;
+  images?: Map<string, string>;
+}) {
   return (
     <div
       className={cn(
@@ -44,9 +66,11 @@ export function Markdown({ children, className }: { children: string; className?
         className,
       )}
     >
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
-        {children}
-      </ReactMarkdown>
+      <NewImages value={images ?? NONE}>
+        <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+          {withoutComments(children)}
+        </ReactMarkdown>
+      </NewImages>
     </div>
   );
 }

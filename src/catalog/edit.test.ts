@@ -92,8 +92,8 @@ describe("editing rows", () => {
 
     // Adding, removing and deleting.
     if (!renamedTerm || !renamed) throw new Error("missing");
-    const other = [...next.byKey.values()].find((e) => e.table === "field");
-    if (!other) throw new Error("no field");
+    const other = [...next.byKey.values()].find((e) => e.table === "measure");
+    if (!other) throw new Error("no measure");
     addRelations(wb, renamedTerm, [other]);
     addRelations(wb, other, [renamedTerm]); // already there the other way round: no duplicate
     wb = await reload(wb);

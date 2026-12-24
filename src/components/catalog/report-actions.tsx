@@ -59,7 +59,7 @@ export function ReportActions({ report }: { report: Entity }) {
 
 function GuideForm({ report }: { report: Entity }) {
   const { catalog } = useCatalog();
-  const { exports } = useSettings();
+  const { exports, pptx } = useSettings();
   const guide = useMemo(() => catalog && guideOf(catalog, report), [catalog, report]);
   const [step, setStep] = useState<{ done: number; total: number; label: string }>();
   const [prepared, setPrepared] = useState<Prepared>();
@@ -84,7 +84,7 @@ function GuideForm({ report }: { report: Entity }) {
     setBusy(format);
     setError(undefined);
     try {
-      const { blob, extension } = await exportGuide(guide, format);
+      const { blob, extension } = await exportGuide(guide, format, pptx);
       downloadBlob(
         blob,
         `${report.name.replace(/[\\/:*?"<>|]+/g, "-")} - User Guide${format === "pptx-live" ? " (live)" : ""}.${extension}`,

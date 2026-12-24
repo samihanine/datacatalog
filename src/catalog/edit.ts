@@ -7,9 +7,9 @@ import {
   DEFAULT_STATUS,
   PATH_SEPARATOR,
   pathColumns,
-  SCOPE_BY_ID,
   TABLE_BY_NAME,
   type TableName,
+  tablesOf,
 } from "./schema";
 
 /**
@@ -67,7 +67,7 @@ function editTable(wb: ExcelJS.Workbook, table: TableName, edits: RowEdits): num
 
 const namesOf = (entity: Entity) => pathOf(entity).map((e) => e.name);
 
-/** The columns that hold a path: [dataset_name, table_name, field_name] → the three names. */
+/** The columns that hold a path: [dataset_name, table_name, column_name] → the three names. */
 const pathValues = (table: TableName, path: string[]): Row =>
   Object.fromEntries(pathColumns(table).map((column, i) => [column, path[i] ?? ""]));
 
@@ -121,8 +121,7 @@ export function updateEntity(wb: ExcelJS.Workbook, entity: Entity, values: Row, 
 
   if (newPath.join("\u241F") === oldPath.join("\u241F")) return;
   if (entity.table === "collection") setCollection(wb, entity.name, newName);
-  const scope = SCOPE_BY_ID[entity.scope];
-  const lower = scope.levels.filter((_, i) => i + 1 > entity.level);
+  const lower = tablesOf(entity.scope).filter((table) => (TABLE_BY_NAME[table].level ?? 0) > entity.level);
   for (const table of lower) {
     editTable(wb, table, {
       update: {
@@ -222,5 +221,20 @@ export function removeRelation(wb: ExcelJS.Workbook, one: Entity, other: Entity)
     remove: (r) =>
       (r.from_type === a.type && r.from_path === a.path && r.to_type === b.type && r.to_path === b.path) ||
       (r.to_type === a.type && r.to_path === a.path && r.from_type === b.type && r.from_path === b.path),
+  });
+}
+
+/** A cell of Excel holds 32,767 characters at most. */
+const IMAGE_PART = 30_000;
+
+/** The picture of that name leaves the workbook. */
+export const deleteImage = (wb: ExcelJS.Workbook, name: string) => saveImage(wb, name, "");
+
+/** Keeps a picture (a PNG, in base64) in the workbook, in the place of the one with the same name. */
+export function saveImage(wb: ExcelJS.Workbook, name: string, base64: string) {
+  const parts = base64.match(new RegExp(`.{1,${IMAGE_PART}}`, "g")) ?? [];
+  editTable(wb, "image", {
+    remove: (row) => row.image_name === name,
+    append: parts.map((data, i) => ({ image_name: name, part: String(i + 1), data })),
   });
 }

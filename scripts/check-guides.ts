@@ -7,7 +7,7 @@ import { join } from "node:path";
 import JSZip from "jszip";
 import { closeBrowser, reportStructure } from "../server/capture";
 import { buildSections, exportGuide } from "../server/guide";
-import { EXPORT_FORMATS, type ExportFormat } from "../shared/guide";
+import { EXPORT_FORMATS, type ExportFormat, PPTX_SLIDES, type PptxSlide } from "../shared/guide";
 import { parseLink } from "../shared/links";
 import type { CatalogData } from "../src/catalog/excel";
 import { guideOf } from "../src/catalog/guide";
@@ -46,7 +46,7 @@ const broken = structuredClone(guide);
 const page = broken.pages[0];
 const lost = page?.sections[1]?.visuals[0];
 if (page && lost) {
-  lost.urls = lost.urls.map((url) => url.replace(/visual=.*/, "visual=gone"));
+  lost.url = lost.url?.replace(/visual=.*/, "visual=gone");
 }
 broken.pages = broken.pages.slice(0, 1);
 const said = (await buildSections(broken, () => undefined)).warnings.join("\n");
@@ -81,5 +81,9 @@ for (const format of Object.keys(EXPORT_FORMATS) as ExportFormat[]) {
     );
   }
 }
+// The slides one can do without: everything but the cover and the sections.
+const short = await exportGuide(guide, "pptx", { without: Object.keys(PPTX_SLIDES) as PptxSlide[], numbers: "gold" });
+const plain = sections.filter((s) => s.section.name !== "Top filters").length;
+expect("the slides switched off are left out", (await count(short.file, /^ppt\/slides\/slide\d+\.xml$/)) === plain + 1);
 await closeBrowser();
 console.log(`Files in ${folder}`);

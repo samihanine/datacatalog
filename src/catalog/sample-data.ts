@@ -139,6 +139,14 @@ const TERM_EXTRAS: Record<string, Row> = {
   },
 };
 
+/** The other terms are calculated. */
+const TERM_TYPE: Row = {
+  Opportunity: "Business Object",
+  Order: "Business Object",
+  "Active customer": "Business Object",
+  "Customer segment": "Ref Data",
+};
+
 const terms: Row[] = [
   [
     "Sales",
@@ -249,6 +257,7 @@ const terms: Row[] = [
   domain_name: domain_name ?? "",
   category_name: category_name ?? "",
   term_name: term_name ?? "",
+  type: TERM_TYPE[term_name ?? ""] ?? "KPI",
   description: description ?? "",
   business_rules: md(
     `**${term_name}** is the official name used across the company. *${description}*`,
@@ -501,7 +510,7 @@ const tables: Row[] = [
   dataset_name: dataset_name ?? "",
   table_name: table_name ?? "",
   description: description ?? "",
-  business_rules: md(description ?? "", "", "Primary key is the first field of the table."),
+  business_rules: md(description ?? "", "", "Primary key is the first column of the table."),
 }));
 
 const FIELD_EXTRAS: Record<string, Row> = {
@@ -597,7 +606,7 @@ const FIELD_EXTRAS: Record<string, Row> = {
   },
 };
 
-const fields: Row[] = [
+const fields = [
   ["crm.account", "crm.account.account_id", "Unique account identifier.", "string"],
   ["crm.account", "crm.account.segment", "Size segment of the account.", "string"],
   ["crm.account", "crm.account.churned_at", "Date the account churned, if it did.", "date"],
@@ -613,12 +622,12 @@ const fields: Row[] = [
   ["billing.subscription", "billing.subscription.monthly_price", "Monthly price of the subscription.", "decimal"],
   ["billing.subscription", "billing.subscription.status", "Active, paused or cancelled.", "string"],
   ["billing.invoice", "billing.invoice.recognised_amount", "Amount recognised in the period.", "decimal"],
-].map(([table_name, field_name, description, type]) => ({
+].map(([table_name, name = "", description, type]) => ({
   table_name: table_name ?? "",
-  field_name: field_name ?? "",
+  name,
   description: description ?? "",
   business_rules: md(
-    `## ${field_name?.split(".").pop()}`,
+    `## ${name.split(".").pop()}`,
     `**Type:** \`${type}\``,
     "",
     `*${description}*`,
@@ -627,8 +636,27 @@ const fields: Row[] = [
     "- Nullable: no",
     "- PII: no",
   ),
-  ...(FIELD_EXTRAS[field_name ?? ""] ?? { formula: "", fr_synonyms: "", en_synonyms: "", examples: "" }),
+  formula: "",
+  ...FIELD_EXTRAS[name],
 }));
+
+/** What has a formula is a measure of the dataset, in a folder; the rest are the columns of the tables. */
+const datasetOf = (table: string) => tables.find((row) => row.table_name === table)?.dataset_name ?? "";
+const columns: Row[] = fields
+  .filter((field) => !field.formula)
+  .map(({ name, formula: _none, ...rest }) => ({
+    dataset_name: datasetOf(rest.table_name),
+    column_name: name,
+    ...rest,
+  }));
+const measures: Row[] = fields
+  .filter((field) => field.formula)
+  .map(({ name, table_name, ...rest }) => ({
+    dataset_name: datasetOf(table_name),
+    measure_name: name,
+    folder_path: /amount|price/.test(name) ? "Amounts" : "Other",
+    ...rest,
+  }));
 
 const pairs = (key: string, value: string, list: [string, string[]][]): Row[] =>
   list.flatMap(([section, names]) => names.map((name) => ({ [key]: section, [value]: name })));
@@ -646,7 +674,7 @@ const sectionTerms = pairs("section_name", "term_name", [
   ["Retention cohort", ["Net revenue retention", "MRR"]],
 ]);
 
-const sectionFields = pairs("section_name", "field_name", [
+const sectionFields = pairs("section_name", "name", [
   ["Weekly KPIs", ["commerce.order.order_id", "commerce.order.net_amount"]],
   ["Sales trend", ["commerce.order.ordered_at", "commerce.order.net_amount"]],
   ["Pipeline funnel", ["crm.opportunity.stage", "crm.opportunity.amount"]],
@@ -662,10 +690,10 @@ const sectionFields = pairs("section_name", "field_name", [
 /** Sample names are unique, so the full path stored in each row can be looked up from the names. */
 const by = (rows: Row[], column: string) => new Map(rows.map((row) => [row[column] ?? "", row]));
 const pageByName = by(pages, "page_name");
-const tableByName = by(tables, "table_name");
 const sectionByName = by(sections, "section_name");
 const termByName = by(terms, "term_name");
-const fieldByName = by(fields, "field_name");
+const columnByName = by(columns, "column_name");
+const measureByName = by(measures, "measure_name");
 
 const sectionPath = (name: string) => {
   const page = sectionByName.get(name)?.page_name ?? "";
@@ -675,12 +703,14 @@ const termPath = (name: string) => {
   const term = termByName.get(name);
   return [term?.domain_name ?? "", term?.category_name ?? "", name].join(" > ");
 };
-const fieldPath = (name: string) => {
-  const table = fieldByName.get(name)?.table_name ?? "";
-  return [tableByName.get(table)?.dataset_name ?? "", table, name].join(" > ");
+/** The dictionary side of a relation: a column under its table, or a measure under its dataset. */
+const dataSide = (name: string) => {
+  const column = columnByName.get(name);
+  const path = column ? [column.dataset_name, column.table_name, name] : [measureByName.get(name)?.dataset_name, name];
+  return { to_type: column ? "column" : "measure", to_path: path.join(" > ") };
 };
 
-/** Sections use terms and fields: the former section_term / section_field links, as relations. */
+/** Sections use terms, columns and measures. */
 const relations: Row[] = [
   ...sectionTerms.map((row) => ({
     from_type: "section",
@@ -691,8 +721,7 @@ const relations: Row[] = [
   ...sectionFields.map((row) => ({
     from_type: "section",
     from_path: sectionPath(row.section_name ?? ""),
-    to_type: "field",
-    to_path: fieldPath(row.field_name ?? ""),
+    ...dataSide(row.name ?? ""),
   })),
 ];
 
@@ -731,8 +760,8 @@ export const SAMPLE_DATA: Record<TableName, Row[]> = {
   }),
   dataset: withDefaults("dataset", datasets),
   table: withDefaults("table", tables),
-  field: withDefaults("field", fields, (row) => ({
-    dataset_name: tableByName.get(row.table_name ?? "")?.dataset_name ?? "",
-  })),
+  column: withDefaults("column", columns),
+  measure: withDefaults("measure", measures),
   relation: withDefaults("relation", relations),
+  image: [],
 };

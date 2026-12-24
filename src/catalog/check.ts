@@ -1,5 +1,5 @@
 import { DECOR_TYPES, type PageStructure } from "@shared/guide";
-import { linkUrl, type PowerBiLink, parseLink, splitUrls } from "@shared/links";
+import { linkUrl, type PowerBiLink, parseLink } from "@shared/links";
 import type { Row } from "./excel";
 import type { Entity } from "./model";
 import { DEFAULT_FLAG, DEFAULT_RELIABILITY, DEFAULT_STATUS, DEFAULT_VISUAL_TYPE, type TableName } from "./schema";
@@ -31,20 +31,21 @@ export interface CheckResult {
   withoutUrl: Entity[];
 }
 
+/** A report of the catalog, or one about to be added. */
+type Described = Pick<Entity, "name" | "children">;
+
 const visualsOf = (page: Entity) => page.children.flatMap((section) => section.children);
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** Compares a report of the catalog with what Power BI publishes. Changes nothing. */
-export function checkReport(report: Entity, structure: PageStructure[]): CheckResult {
+export function checkReport(report: Described, structure: PageStructure[]): CheckResult {
   const pageId = (page: Entity) => parseLink(page.url)?.page;
   const find = (page: PageStructure) =>
     report.children.find((entity) => pageId(entity) === page.id) ??
     // A page typed by hand, without its address, is known by its name.
     report.children.find((entity) => !pageId(entity) && same(entity.name, page.name));
   const known = new Set<Entity>();
-  const described = new Set(
-    report.children.flatMap(visualsOf).flatMap((visual) => splitUrls(visual.url).map((url) => parseLink(url)?.visual)),
-  );
+  const described = new Set(report.children.flatMap(visualsOf).map((visual) => parseLink(visual.url)?.visual));
   const pages = structure.flatMap((page): CheckedPage[] => {
     const entity = find(page);
     if (entity) known.add(entity);
@@ -66,9 +67,9 @@ export function checkReport(report: Entity, structure: PageStructure[]): CheckRe
     if (!page.url) withoutUrl.push(page);
     if (!page.description) undescribed.push(page);
     for (const visual of visualsOf(page)) {
-      const ids = splitUrls(visual.url).flatMap((url) => parseLink(url)?.visual ?? []);
-      if (!ids.length) withoutUrl.push(visual);
-      else if (ids.some((id) => !published.has(id))) removed.push(visual);
+      const id = parseLink(visual.url)?.visual;
+      if (!id) withoutUrl.push(visual);
+      else if (!published.has(id)) removed.push(visual);
       if (!visual.description) undescribed.push(visual);
     }
   }
@@ -76,7 +77,7 @@ export function checkReport(report: Entity, structure: PageStructure[]): CheckRe
 }
 
 /** The rows that add the ticked pages and visuals as drafts, with their address. `ticked`: page and visual ids. */
-export function draftRows(report: Entity, link: PowerBiLink, pages: CheckedPage[], ticked: Set<string>) {
+export function draftRows(report: Described, link: PowerBiLink, pages: CheckedPage[], ticked: Set<string>) {
   const rows: Partial<Record<TableName, Row[]>> = {};
   const add = (table: TableName, row: Row) => {
     rows[table] = [

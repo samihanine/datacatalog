@@ -3,12 +3,11 @@ import { useNavigate } from "@tanstack/react-router";
 import { CornerDownLeftIcon, SearchIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useCatalog } from "@/catalog/catalog-context";
-import { SCOPE_ICONS } from "@/catalog/icons";
-import { type Entity, pathOf, scopeOf } from "@/catalog/model";
+import { type Entity, pathOf } from "@/catalog/model";
 import { linkTo } from "@/catalog/navigation";
 import { searchCatalog } from "@/catalog/search";
-import { cn } from "@/lib/utils";
-import { EntityIcon } from "./entity-chip";
+import { cn, plainText } from "@/lib/utils";
+import { EntityIcon, KindBadge } from "./entity-chip";
 
 const MAX_RESULTS = 40;
 
@@ -80,7 +79,7 @@ export function CommandMenu({ open, onOpenChange }: { open: boolean; onOpenChang
                 setActive(0);
               }}
               onKeyDown={onKeyDown}
-              placeholder="Search terms, reports, fields…"
+              placeholder="Search terms, reports, measures…"
               className="placeholder:text-muted-foreground h-16 flex-1 bg-transparent text-lg outline-none"
             />
             <kbd className="bg-muted text-muted-foreground rounded-md border px-1.5 text-xs">Esc</kbd>
@@ -90,8 +89,6 @@ export function CommandMenu({ open, onOpenChange }: { open: boolean; onOpenChang
               <li className="text-muted-foreground px-4 py-10 text-center text-sm">Nothing matches “{query}”.</li>
             )}
             {results.map((entity, index) => {
-              const scope = scopeOf(entity);
-              const ScopeIcon = SCOPE_ICONS[scope.id];
               const path = pathOf(entity)
                 .slice(0, -1)
                 .map((e) => e.name)
@@ -113,12 +110,11 @@ export function CommandMenu({ open, onOpenChange }: { open: boolean; onOpenChang
                         <span className="truncate font-medium">{entity.name}</span>
                         {path && <span className="text-muted-foreground truncate text-xs">{path}</span>}
                       </span>
-                      <span className="text-muted-foreground block truncate text-sm">{entity.description}</span>
+                      <span className="text-muted-foreground block truncate text-sm">
+                        {plainText(entity.description)}
+                      </span>
                     </span>
-                    <span className="bg-muted text-muted-foreground flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs">
-                      <ScopeIcon className="size-3.5" />
-                      {scope.singular[entity.level - 1]}
-                    </span>
+                    <KindBadge entity={entity} />
                     {index === active && <CornerDownLeftIcon className="text-muted-foreground size-4" />}
                   </button>
                 </li>

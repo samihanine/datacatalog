@@ -5,20 +5,27 @@ import { useCatalog } from "@/catalog/catalog-context";
 import { addRelations, removeRelation } from "@/catalog/edit";
 import { type Catalog, type Entity, pathOf } from "@/catalog/model";
 import { linkTo } from "@/catalog/navigation";
-import { ENTITY_TABLES, SCOPE_BY_ID, SCOPES, type TableName } from "@/catalog/schema";
+import {
+  ENTITY_TABLES,
+  SCOPE_BY_ID,
+  SCOPES,
+  TABLE_BY_NAME,
+  TABLE_LABELS,
+  type TableName,
+  tablesOf,
+} from "@/catalog/schema";
 import { normalize } from "@/catalog/search";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
-import { cn } from "@/lib/utils";
+import { cn, plainText } from "@/lib/utils";
 import { IconAction } from "./editor/editor-actions";
 import { inputClass } from "./editor/inputs";
-import { EntityIcon } from "./entity-chip";
+import { EntityIcon, KindBadge } from "./entity-chip";
 import { Panel } from "./panel";
 
 const tableLabel = (table: TableName) => {
-  const def = ENTITY_TABLES.find((t) => t.name === table);
-  const scope = def?.scope ? SCOPE_BY_ID[def.scope] : undefined;
-  return scope && def?.level ? { singular: scope.singular[def.level - 1] ?? table, scope: scope.label } : undefined;
+  const { scope } = TABLE_BY_NAME[table];
+  return scope && { singular: TABLE_LABELS[table].singular, scope: SCOPE_BY_ID[scope].label };
 };
 
 const parentsOf = (entity: Entity) =>
@@ -73,11 +80,12 @@ export function RelationsPanel({ catalog, entity }: { catalog: Catalog; entity: 
                         to="/$scope"
                         params={link.params}
                         search={link.search}
-                        title={item.description}
+                        title={plainText(item.description)}
                         className="flex min-w-0 flex-1 items-center gap-2.5 px-2 py-1.5 text-sm"
                       >
                         <EntityIcon entity={item} className="size-6" />
                         <span className="min-w-0 flex-1 truncate">{item.name}</span>
+                        {item.termType && <KindBadge entity={item} />}
                         <span className="text-muted-foreground max-w-48 shrink-0 truncate text-xs">
                           {parentsOf(item)}
                         </span>
@@ -157,9 +165,9 @@ function AddRelationForm({ entity, onClose }: { entity: Entity; onClose: () => v
         >
           {SCOPES.map((scope) => (
             <optgroup key={scope.id} label={scope.label}>
-              {scope.levels.map((table, i) => (
+              {tablesOf(scope.id).map((table) => (
                 <option key={table} value={table}>
-                  {scope.singular[i]}
+                  {TABLE_LABELS[table].singular}
                 </option>
               ))}
             </optgroup>

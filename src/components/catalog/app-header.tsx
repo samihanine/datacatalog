@@ -5,7 +5,7 @@ import { motion } from "motion/react";
 import { useCatalog } from "@/catalog/catalog-context";
 import { SCOPE_ICONS } from "@/catalog/icons";
 import { lastLocation } from "@/catalog/last-location";
-import { SCOPES } from "@/catalog/schema";
+import { ENTITY_TABLES, SCOPES } from "@/catalog/schema";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { BrandMark } from "./brand";
@@ -54,7 +54,9 @@ export function AppHeader({ onSearch }: { onSearch: () => void }) {
               <Icon className="size-4" />
               {scope.label}
               <span className="text-muted-foreground text-xs tabular-nums">
-                {catalog?.counts[scope.levels[Math.min(2, scope.levels.length - 1)] ?? scope.levels[0]] ?? 0}
+                {ENTITY_TABLES.filter(
+                  (t) => t.scope === scope.id && t.level === Math.min(3, scope.levels.length),
+                ).reduce((sum, table) => sum + (catalog?.counts[table.name] ?? 0), 0)}
               </span>
               {active && <Underline />}
             </Link>

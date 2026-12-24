@@ -25,3 +25,7 @@ export function downloadBlob(blob: Blob, fileName: string) {
 export const formatNumber = (n: number) => n.toLocaleString("en-US");
 
 export const baseName = (fileName: string) => fileName.replace(/\.[^.]+$/, "");
+
+/** A short text without its bold and italic marks, where it is listed on one line. */
+export const plainText = (text: string) =>
+  text.replace(/\*\*(.+?)\*\*/g, "$1").replace(/(^|\s)[_*](\S(?:.*?\S)?)[_*](?=$|[\s.,;:!?)])/g, "$1$2");

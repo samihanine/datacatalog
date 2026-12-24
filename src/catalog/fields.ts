@@ -9,8 +9,9 @@ export type FieldKind =
   | "markdown"
   | "color"
   | "url"
-  | "visual_urls"
   | "visual_type"
+  | "term_type"
+  | "folder"
   | "filters"
   | "code"
   | "list"
@@ -38,13 +39,15 @@ export function fieldKind(table: TableName, column: string): FieldKind | undefin
     case "business_rules":
       return "markdown";
     case "type":
-      return "visual_type";
+      return table === "term" ? "term_type" : "visual_type";
+    case "folder_path":
+      return "folder";
     case "filters":
       return "filters";
     case COLOR_COLUMN:
       return "color";
     case "url":
-      return table === "visual" ? "visual_urls" : "url";
+      return "url";
     case "formula":
       return "code";
     case "fr_synonyms":
@@ -84,6 +87,7 @@ export const FIELD_LABELS: Record<string, string> = {
   faq: "FAQ",
   versions: "Versions",
   type: "Type",
+  folder_path: "Folder",
   [COLOR_COLUMN]: "Color",
   url: "URL",
   formula: "Formula",
@@ -106,7 +110,8 @@ export const editableColumns = (table: TableName) =>
 export const TEXT_HINTS: Record<string, string> = {
   business_rules: "One “### Title” per rule: each becomes a numbered point of the guide.",
   kpis: "One “### Family” per block, then its KPIs as a list.",
-  filter_pane: "The filters of the report's Filters pane: one “### Filter” each. A picture can be added.",
+  filter_pane:
+    "The filters of the report's Filters pane: one “### Filter” each. Without a picture, those named filters-1.png, filters-2.png… are used.",
   contacts: "“## Heading”, then one person per line: **First LAST** – Region.",
   access: "How to ask for access: one “### Title” per card.",
   support: "Incidents, questions, suggestions: one “### Title” per card.",
