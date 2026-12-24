@@ -457,24 +457,12 @@ function agendaSlide(pptx: PptxGenJS, parts: string[], current: number) {
   });
 }
 
-/** The drawing of a page, from what its name speaks of. */
-const PAGE_ICONS: [RegExp, string][] = [
-  [/client|customer|user|people|team|employee/i, "clients"],
-  [/zone|countr|nationalit|region|geograph|world|market|map/i, "world"],
-  [/forecast|growth|trend|target|budget|variation/i, "forecast"],
-  [/day|daily|week|month|year|time|period|season|fall|winter|spring|summer|calendar/i, "time"],
-  [/categor|product|detail|item|stock|top/i, "products"],
-  [/sale|store|shop|revenue|order/i, "store"],
-];
-const pageIcon = (name: string) => PAGE_ICONS.find(([words]) => words.test(name))?.[1] ?? "page";
-
 /** What each page is for: a column per page. */
 function pagesSlides(pptx: PptxGenJS, guide: Guide) {
   const pages = guide.pages
     .map((page, i) => {
       const about = page.description && `**Objective:** ${page.description}`;
       return {
-        name: page.name,
         title: `PART ${i + 1}: ${page.name}`,
         text: paragraphs([about, page.rules].filter(Boolean).join("\n\n")),
       };
@@ -487,7 +475,7 @@ function pagesSlides(pptx: PptxGenJS, guide: Guide) {
     const gap = 0.36;
     const w = group.length > 3 ? 2.74 : 3.74;
     const left = (W - group.length * w - (group.length - 1) * gap) / 2;
-    const inside = { y: 2, w: w - 0.32, h: 4.3 };
+    const inside = { y: 2, w: w - 0.32, h: 4.85 };
     // One size for the slide, and lines as far apart as it leaves room for.
     const size = Math.min(...group.map((page) => fitSize(page.text, inside.w, inside.h, 12, 8).size));
     const leading = [1.5, 1.3, 1.15].find((leading) =>
@@ -503,7 +491,6 @@ function pagesSlides(pptx: PptxGenJS, guide: Guide) {
         { size: 12, bold: true, align: "center", valign: "middle" },
       );
       text(slide, page.text, { ...inside, x: x + 0.16 }, { size, min: size, leading });
-      icon(slide, pageIcon(page.name), x + w - 0.72, 6.36, 0.58);
     });
   }
 }
