@@ -1,5 +1,5 @@
 import { isFilterPicture, picturesOf, TYPE_COLORS, type VisualType } from "@shared/guide";
-import { openUrl, parseLink } from "@shared/links";
+import { parseLink, splitUrls } from "@shared/links";
 import { Link } from "@tanstack/react-router";
 import {
   ChevronRightIcon,
@@ -21,11 +21,13 @@ import { type Entity, pathOf, placeOf, scopeOf } from "@/catalog/model";
 import { linkTo } from "@/catalog/navigation";
 import { TABLE_BY_NAME, TABLE_LABELS, type TableName, TERM_TYPES, TEXT_COLUMNS } from "@/catalog/schema";
 import { useSettings } from "@/catalog/settings";
+import { buttonVariants } from "@/components/ui/button";
 import { useServer } from "@/lib/server";
-import { plainText } from "@/lib/utils";
+import { cn, plainText } from "@/lib/utils";
 import { AddChildButton, DeleteButton, EditButton } from "./editor/editor-actions";
 import { EntityIcon, KindBadge } from "./entity-chip";
 import { Markdown } from "./markdown";
+import { OpenLink } from "./open-link";
 import { Panel } from "./panel";
 import { PageEmbed, VisualEmbed } from "./power-bi-embed";
 import { PowerBiPreview } from "./power-bi-preview";
@@ -79,7 +81,7 @@ const LONG_COLUMNS = new Set([
 ]);
 
 export function EntityHeader({ entity }: { entity: Entity }) {
-  const url = openUrl(entity.url);
+  const url = splitUrls(entity.url).find((address) => /^https?:/i.test(address));
   return (
     <header>
       <Breadcrumb entity={entity} />
@@ -107,18 +109,15 @@ export function EntityHeader({ entity }: { entity: Entity }) {
           <EditButton entity={entity} label={`Edit ${entity.name}`} columns={headerColumns(entity)} />
           <DeleteButton entity={entity} />
         </div>
+      </div>
+      <div className="mt-4 flex flex-wrap gap-2 empty:hidden">
+        {entity.table === "report" && <ReportActions report={entity} />}
         {url && (
-          <a
-            href={url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hover:bg-muted inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border px-3 text-sm transition-colors"
-          >
-            {/powerbi\.com/i.test(url) ? "Open in Power BI" : "Open"} <ExternalLinkIcon className="size-3.5" />
-          </a>
+          <OpenLink url={url} className={cn(buttonVariants({ variant: "outline", size: "sm" }))}>
+            <ExternalLinkIcon /> {/powerbi\.com/i.test(url) ? "Open in Power BI" : "Open"}
+          </OpenLink>
         )}
       </div>
-      {entity.table === "report" && <ReportActions report={entity} />}
     </header>
   );
 }
@@ -385,15 +384,13 @@ export function DetailsBlock({ entity }: { entity: Entity }) {
           <ul className="flex flex-col gap-1">
             {entity.links.map((link) => (
               <li key={link}>
-                <a
-                  href={link}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                <OpenLink
+                  url={link}
                   className="hover:bg-muted flex items-center gap-2 rounded-md px-2 py-1 text-sm break-all"
                 >
                   <ExternalLinkIcon className="text-muted-foreground size-3.5 shrink-0" />
                   {link}
-                </a>
+                </OpenLink>
               </li>
             ))}
           </ul>

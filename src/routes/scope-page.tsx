@@ -42,9 +42,7 @@ export function ScopePage() {
 
       <main className="min-w-0 flex-1 scrollbar-thin p-5 lg:overflow-y-auto">
         {selected ? (
-          <div className="mx-auto max-w-4xl">
-            <EntityTabs catalog={catalog} entity={selected} />
-          </div>
+          <EntityTabs catalog={catalog} entity={selected} />
         ) : (
           <ScopeOverview catalog={catalog} scope={scope} />
         )}

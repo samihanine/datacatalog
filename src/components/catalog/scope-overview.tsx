@@ -4,7 +4,7 @@ import type { ScopeDef } from "@/catalog/schema";
 import { EntityList } from "./entity-detail";
 import { Panel } from "./panel";
 
-/** Nothing selected yet: the first level as a plain, centered list. */
+/** Nothing selected yet: the first level as a plain list. */
 export function ScopeOverview({ catalog, scope }: { catalog: Catalog; scope: ScopeDef }) {
   const roots = topOf(catalog, scope.id);
   return (
@@ -13,7 +13,7 @@ export function ScopeOverview({ catalog, scope }: { catalog: Catalog; scope: Sco
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2 }}
-      className="mx-auto flex max-w-3xl flex-col pt-[8vh]"
+      className="flex flex-col"
     >
       <Panel>
         {roots.length === 0 ? (

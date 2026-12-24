@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { type Entity, pathOf } from "@/catalog/model";
 import { forgetPreview, type PreviewRequest, preview } from "@/lib/server";
 import { IconAction } from "./editor/editor-actions";
+import { OpenLink } from "./open-link";
 import { Panel } from "./panel";
 
 /** What to picture for a section: its visuals. */
@@ -69,11 +70,9 @@ export function PowerBiPreview({ entity }: { entity: Entity }) {
             }}
           />
           {shown.frames.map((frame) => (
-            <a
+            <OpenLink
               key={frame.number}
-              href={frame.url}
-              target="_blank"
-              rel="noopener noreferrer"
+              url={frame.url}
               title={`${frame.name}: open in Power BI`}
               className="hover:bg-foreground/5 absolute border-2"
               style={{
@@ -90,7 +89,7 @@ export function PowerBiPreview({ entity }: { entity: Entity }) {
               >
                 {frame.number}
               </span>
-            </a>
+            </OpenLink>
           ))}
         </div>
       )}

@@ -11,6 +11,7 @@ import { embedUrl, engine, reportStructure } from "./capture";
 import { buildSections, exportGuide, refreshGuide } from "./guide";
 import { reportInfo } from "./live";
 import { readDataset } from "./model";
+import { portalUrl } from "./portal";
 import { keptPicture, preview, type SectionRequest } from "./sections";
 
 const DIST = join(import.meta.dir, "..", "dist");
@@ -80,6 +81,13 @@ async function api(request: Request, path: string): Promise<Response> {
       : new Response("Not found", { status: 404 });
   }
   switch (route) {
+    // A plain link of the app: it always leads somewhere, and only to Power BI.
+    case "GET /api/open": {
+      const link = parseLink(new URL(request.url).searchParams.get("url") ?? "");
+      if (!link) return new Response("This is not the address of a Power BI report.", { status: 400 });
+      const headers = { Location: await portalUrl(link), "Cache-Control": "no-store" };
+      return new Response(null, { status: 302, headers });
+    }
     case "GET /api/status":
       return Response.json(await auth.status());
     case "POST /api/sign-in":

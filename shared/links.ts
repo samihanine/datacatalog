@@ -50,14 +50,28 @@ export function linkUrl(link: PowerBiLink): string {
   return link.visual ? `${page}?pbi_source=shareVisual&visual=${encodeURIComponent(link.visual)}` : page;
 }
 
+/** The address of a report on its own, without the portal around it. It takes the same id as an embed. */
+export function directUrl(link: PowerBiLink): string {
+  const query = new URLSearchParams({ reportId: link.report });
+  if (link.app) query.set("appId", link.app);
+  else if (link.group) query.set("groupId", link.group);
+  if (link.page) query.set("pageName", link.page);
+  query.set("autoAuth", "true");
+  return `https://app.powerbi.com/reportEmbed?${query}`;
+}
+
 /** A cell with one address or several (separated by commas, spaces or line breaks). */
 export const splitUrls = (value: string | undefined) => (value ?? "").split(/[\s,]+/).filter(Boolean);
 
-/** The address to open for a cell: a visual's in the form Power BI understands, any other as it was typed. */
+/**
+ * The address to open for a cell: a visual's in the form Power BI understands, any other as it was typed. In an app the
+ * portal wants another id than the embeds, which only the server can ask for (`server/portal.ts`): the report on its own.
+ */
 export function openUrl(value: string | undefined): string | undefined {
   const first = splitUrls(value)[0];
   if (!first || !/^https?:\/\//i.test(first)) return undefined;
   const link = parseLink(first);
+  if (link?.app) return directUrl(link);
   return link?.visual ? linkUrl(link) : first;
 }
 

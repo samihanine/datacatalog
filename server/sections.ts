@@ -29,6 +29,8 @@ export interface SectionRequest {
 
 export interface SectionView {
   link: PowerBiLink;
+  /** What opens its page. */
+  url: string;
   shot: PageShot;
   zone: Box;
   frames: PlacedFrame[];
@@ -111,7 +113,7 @@ export async function sectionView(request: SectionRequest): Promise<SectionView>
       },
     ];
   });
-  return { link, shot, zone, frames, warnings };
+  return { link, url: linkUrl(link), shot, zone, frames, warnings };
 }
 
 function clip(box: Box, page: Box): Box {

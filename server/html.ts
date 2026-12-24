@@ -14,7 +14,7 @@ import {
   withoutPictures,
   zonesOf,
 } from "@shared/guide";
-import { linkUrl, parseLink } from "@shared/links";
+import { parseLink } from "@shared/links";
 import { Marked } from "marked";
 import { type BuiltSection, filterPictures, localPicture } from "./pptx";
 import { cutOut } from "./sections";
@@ -138,7 +138,7 @@ async function sectionHtml({ page, section, view }: BuiltSection, p: number, s: 
     return `<li id="${id}-${i + 1}" data-n="${id}-${i + 1}" style="--c:${TYPE_COLORS[visual.type]}"><b class="dot">${i + 1}</b><div><h4>${escapeHtml(visual.name)}</h4>${md(visual.text)}${powerBi(frame?.url, "Open in Power BI")}</div></li>`;
   });
   const terms = section.terms.map((name) => `<a class="chip" href="#${slug("term", name)}">${escapeHtml(name)}</a>`);
-  return `<section class="section" id="${id}"><h3>${escapeHtml(section.name)} ${powerBi(view && linkUrl(view.link), "Open in Power BI")}</h3>
+  return `<section class="section" id="${id}"><h3>${escapeHtml(section.name)} ${powerBi(view?.url, "Open in Power BI")}</h3>
 ${md(section.description)}<div class="split"><ol class="legend">${items.join("")}</ol>${picture}</div>${md(section.rules)}${terms.length ? `<p class="chips">Related: ${terms.join(" ")}</p>` : ""}</section>`;
 }
 

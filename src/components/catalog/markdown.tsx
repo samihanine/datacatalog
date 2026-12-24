@@ -5,6 +5,7 @@ import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useCatalog } from "@/catalog/catalog-context";
 import { cn } from "@/lib/utils";
+import { OpenLink } from "./open-link";
 
 /** Pictures added in the form being filled, not in the workbook yet: name → base64. */
 const NONE = new Map<string, string>();
@@ -43,11 +44,7 @@ function MarkdownImage({ src: address, alt }: ComponentProps<"img">) {
 
 const components: Components = {
   img: MarkdownImage,
-  a: ({ href, children }) => (
-    <a href={href} target="_blank" rel="noopener noreferrer">
-      {children}
-    </a>
-  ),
+  a: ({ href, children }) => <OpenLink url={href ?? ""}>{children}</OpenLink>,
 };
 
 export function Markdown({

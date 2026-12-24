@@ -28,6 +28,9 @@ export interface DemoPage {
   visuals: DemoVisual[];
 }
 
+/** The id of the report's copy in any app. */
+const DEMO_COPY = "00000000-0000-4000-8000-0000000000aa";
+
 /** The fields of the visuals of the sample, one of them renamed. */
 const FIELDS: Record<string, DemoVisual["fields"]> = {
   "Headline cards": {
@@ -270,7 +273,9 @@ export function standIn(reports: Record<string, DemoPage[]> = demoReports()) {
   liveSource.get = async <T>(path: string, body?: unknown) =>
     (path.endsWith("/executeQueries")
       ? { results: [{ tables: [{ rows: demoModel(JSON.stringify(body)) }] }] }
-      : { name: "Demo", embedUrl: `https://example.com/?config=${config}` }) as T;
+      : path.endsWith("/reports") && path.startsWith("/apps/")
+        ? { value: [{ id: DEMO_COPY, originalReportId: "00000000-0000-4000-8000-000000000001" }] }
+        : { name: "Demo", embedUrl: `https://example.com/?config=${config}` }) as T;
 }
 
 if (import.meta.main) {

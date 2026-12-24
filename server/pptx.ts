@@ -25,7 +25,7 @@ import {
   withoutPictures,
   zonesOf,
 } from "@shared/guide";
-import { linkUrl, parseLink } from "@shared/links";
+import { parseLink } from "@shared/links";
 import JSZip from "jszip";
 import PptxGenJS from "pptxgenjs";
 import type { ShotVisual } from "./capture";
@@ -855,7 +855,7 @@ async function sectionSlide(
     slide.addImage({
       data: dataUrl(whole.data),
       ...box,
-      hyperlink: { url: linkUrl(link) },
+      hyperlink: { url: view.url },
       altText: `${page.name} – ${section.name}`,
     });
   if (live && report)

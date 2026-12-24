@@ -92,7 +92,7 @@ export function EntityTabs({ catalog, entity }: { catalog: Catalog; entity: Enti
         initial={{ opacity: 0, y: 4 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.15 }}
-        className="flex max-w-3xl flex-col gap-4"
+        className="flex flex-col gap-4"
       >
         {current === "overview" && (
           <>

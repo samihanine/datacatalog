@@ -27,7 +27,7 @@ export function ReportActions({ report }: { report: Entity }) {
   if (!server.signedIn) return null;
   const close = (on: boolean) => !on && setOpen(undefined);
   return (
-    <div className="mt-4 flex flex-wrap gap-2">
+    <>
       {exports.length > 0 && (
         <Button variant="outline" size="sm" onClick={() => setOpen("guide")}>
           <BookOpenIcon /> User guide
@@ -54,7 +54,7 @@ export function ReportActions({ report }: { report: Entity }) {
       >
         <CheckForm report={report} onClose={() => setOpen(undefined)} />
       </Modal>
-    </div>
+    </>
   );
 }
 

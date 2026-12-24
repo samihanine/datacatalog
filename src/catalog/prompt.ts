@@ -86,7 +86,7 @@ Every sheet but \`image\` ends with ${list(COMMON_COLUMNS)}.
 - In English, in plain words, for a business reader. Synonyms in French go in \`fr_synonyms\`.
 - \`description\`: one or two short sentences saying what it is, with a word or two in **bold** at most (a visual can also have a list). Do not repeat the name, do not write "This column contains".
 - \`business_rules\`: how it is calculated, what is included or excluded, the exceptions, what to be careful with. Do not repeat the description. Empty is better than obvious.
-- A guide is read on slides: a \`###\` block is a short title and one to four short lines. A visual is one to three lines; a slicer is one sentence. A section has ten visuals at most.
+- A guide is read on slides: a \`###\` block is a short title and one to four short lines. A visual is one to three lines; a slicer is one sentence. A section has ten visuals at most. The section with the slicers of a page is named "Top page filters".
 - A term is a business definition, free of table or column names. Its calculation goes in the \`formula\` of a measure, linked to the term with \`relation\`.
 - Term types: **Business Object** is a concept (a store, a forecast); **KPI** is something calculated (its unit, its period and its direction are said); **Ref Data** is an attribute with a finite list of values (they go in \`examples\`).
 

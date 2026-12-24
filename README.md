@@ -173,6 +173,10 @@ Sign in from Settings: Microsoft gives a code to type on its page. It uses Micro
 there is nothing to register, and the app sees what you see. The sign-in is kept in `.local/`, on this computer only.
 Without it the app has no picture, but every "Open in Power BI" button works.
 
+A report of an app has two ids: its own, which previews use, and the one of its copy in the app, which the portal wants.
+Either can be in the `url` cells: signed in, the app and the guides open the right one. Otherwise, the report opens on its
+own, without the portal around it.
+
 - **Previews**: a page, a section (its numbered frames) or a visual, pictured by a headless Edge or Chrome. The places
   of the frames are read in Power BI: a visual that moves is followed, nothing is typed.
 - **Report page** (the chart button next to the settings): the report itself, and beside it what the catalog says of the

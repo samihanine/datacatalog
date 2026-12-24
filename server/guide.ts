@@ -4,6 +4,7 @@ import { type ExportFormat, type Guide, PPTX_DEFAULTS, type PptxOptions } from "
 import { type PowerBiLink, parseLink } from "@shared/links";
 import { guideHtml } from "./html";
 import { type LiveReport, liveReport } from "./live";
+import { portalUrls } from "./portal";
 import { type BuiltSection, guidePptx, scaleOf, tooTall } from "./pptx";
 import { refreshReport, sectionPage, sectionView } from "./sections";
 
@@ -76,8 +77,41 @@ export async function refreshGuide(guide: Guide) {
   await Promise.all([...links.values()].map(refreshReport));
 }
 
-export async function exportGuide(guide: Guide, format: ExportFormat, options: PptxOptions = PPTX_DEFAULTS) {
-  const { sections, warnings } = await buildSections(guide, () => undefined);
+/** The same guide, its links the ones that open in Power BI. */
+async function withPortal(guide: Guide, sections: BuiltSection[]) {
+  const open = await portalUrls([
+    guide.report.url,
+    ...guide.pages.map((page) => page.url),
+    ...(guide.collection?.reports.map((report) => report.url) ?? []),
+    ...sections.flatMap(({ view }) => (view ? [view.url, ...view.frames.map((frame) => frame.url)] : [])),
+  ]);
+  const pages = new Map(guide.pages.map((page) => [page, { ...page, url: open(page.url) }]));
+  const opened: Guide = {
+    ...guide,
+    report: { ...guide.report, url: open(guide.report.url) },
+    pages: [...pages.values()],
+    collection: guide.collection && {
+      ...guide.collection,
+      reports: guide.collection.reports.map((report) => ({ ...report, url: open(report.url) })),
+    },
+  };
+  const placed = sections.map(
+    ({ page, section, view }): BuiltSection => ({
+      page: pages.get(page) ?? page,
+      section,
+      view: view && {
+        ...view,
+        url: open(view.url),
+        frames: view.frames.map((frame) => ({ ...frame, url: open(frame.url) })),
+      },
+    }),
+  );
+  return { guide: opened, sections: placed };
+}
+
+export async function exportGuide(asked: Guide, format: ExportFormat, options: PptxOptions = PPTX_DEFAULTS) {
+  const { sections: built, warnings } = await buildSections(asked, () => undefined);
+  const { guide, sections } = await withPortal(asked, built);
   if (guide.pages.some((p) => p.sections.length) && !sections.some((s) => s.view))
     throw new Error(warnings.find((w) => w.includes("could not be pictured")) ?? "No section could be pictured.");
   if (format === "html") {
