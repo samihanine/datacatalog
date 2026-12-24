@@ -25,6 +25,7 @@ import { useSettings } from "@/catalog/settings";
 import { buttonVariants } from "@/components/ui/button";
 import { useServer } from "@/lib/server";
 import { cn, plainText } from "@/lib/utils";
+import { viewer } from "@/lib/viewer";
 import { AddChildButton, DeleteButton, EditButton } from "./editor/editor-actions";
 import { EntityIcon, KindBadge } from "./entity-chip";
 import { Markdown } from "./markdown";
@@ -33,6 +34,7 @@ import { Panel } from "./panel";
 import { PageEmbed, VisualEmbed } from "./power-bi-embed";
 import { PowerBiPreview } from "./power-bi-preview";
 import { ReportActions } from "./report-actions";
+import { ViewerPicture } from "./viewer-picture";
 
 /**
  * The building blocks of an entity page. Each block renders nothing when the entity has no data for it,
@@ -157,6 +159,7 @@ export function FormulaBlock({ entity }: { entity: Entity }) {
 export function PreviewBlock({ entity }: { entity: Entity }) {
   const { preview } = useSettings();
   const server = useServer();
+  if (viewer) return <ViewerPicture entity={entity} />;
   if (!preview || !server.signedIn || !["page", "section", "visual"].includes(entity.table)) return null;
   const link = parseLink(entity.url);
   const filters = pathOf(entity)[0]?.row.filters ?? "";
@@ -198,7 +201,7 @@ export function TextsBlock({ entity }: { entity: Entity }) {
 function TextPanel(props: { entity: Entity; column: string; text: string; always?: boolean }) {
   const { entity, column, text, always } = props;
   const { editor } = useCatalog();
-  if (!text && !always && !editor) return null;
+  if (!text && (viewer || (!always && !editor))) return null;
   const label = FIELD_LABELS[column] ?? column;
   return (
     <Panel

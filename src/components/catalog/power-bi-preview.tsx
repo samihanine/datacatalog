@@ -1,4 +1,4 @@
-import { type SectionPreview, TYPE_COLORS } from "@shared/guide";
+import { type PlacedFrame, type SectionPreview, TYPE_COLORS } from "@shared/guide";
 import { ImageIcon, Loader2Icon, RefreshCwIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { type Entity, pathOf } from "@/catalog/model";
@@ -69,28 +69,7 @@ export function PowerBiPreview({ entity }: { entity: Entity }) {
               else setError("The picture could not be loaded. Take it again.");
             }}
           />
-          {shown.frames.map((frame) => (
-            <OpenLink
-              key={frame.number}
-              url={frame.url}
-              title={`${frame.name}: open in Power BI`}
-              className="hover:bg-foreground/5 absolute border-2"
-              style={{
-                left: `${frame.x * 100}%`,
-                top: `${frame.y * 100}%`,
-                width: `${frame.w * 100}%`,
-                height: `${frame.h * 100}%`,
-                borderColor: TYPE_COLORS[frame.type],
-              }}
-            >
-              <span
-                className="absolute -top-3 -left-3 grid size-6 place-items-center rounded-full text-xs font-semibold text-white ring-2 ring-white"
-                style={{ background: TYPE_COLORS[frame.type] }}
-              >
-                {frame.number}
-              </span>
-            </OpenLink>
-          ))}
+          <Frames frames={shown.frames} />
         </div>
       )}
       {shown && shown.warnings.length > 0 && (
@@ -102,4 +81,30 @@ export function PowerBiPreview({ entity }: { entity: Entity }) {
       )}
     </Panel>
   );
+}
+
+/** The numbered frames over a picture, each a link to its visual. */
+export function Frames({ frames }: { frames: PlacedFrame[] }) {
+  return frames.map((frame) => (
+    <OpenLink
+      key={frame.number}
+      url={frame.url}
+      title={`${frame.name}: open in Power BI`}
+      className="hover:bg-foreground/5 absolute border-2"
+      style={{
+        left: `${frame.x * 100}%`,
+        top: `${frame.y * 100}%`,
+        width: `${frame.w * 100}%`,
+        height: `${frame.h * 100}%`,
+        borderColor: TYPE_COLORS[frame.type],
+      }}
+    >
+      <span
+        className="absolute -top-3 -left-3 grid size-6 place-items-center rounded-full text-xs font-semibold text-white ring-2 ring-white"
+        style={{ background: TYPE_COLORS[frame.type] }}
+      >
+        {frame.number}
+      </span>
+    </OpenLink>
+  ));
 }

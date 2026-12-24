@@ -12,6 +12,7 @@ import { type Entity, pathOf } from "@/catalog/model";
 import { linkTo } from "@/catalog/navigation";
 import type { TableName } from "@/catalog/schema";
 import { useSettings } from "@/catalog/settings";
+import { viewerSource } from "@/catalog/viewer";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { exportGuide, type Prepared, prepareGuide, reportStructure, useServer } from "@/lib/server";
@@ -58,8 +59,15 @@ export function ReportActions({ report }: { report: Entity }) {
   );
 }
 
+const FILE_NAMES: Record<ExportFormat, string> = {
+  pptx: "User Guide",
+  "pptx-live": "User Guide (live)",
+  html: "User Guide",
+  "html-app": "Datacatalog",
+};
+
 function GuideForm({ report }: { report: Entity }) {
-  const { catalog } = useCatalog();
+  const { catalog, readRows } = useCatalog();
   const { exports, pptx } = useSettings();
   const guide = useMemo(() => catalog && guideOf(catalog, report), [catalog, report]);
   const [step, setStep] = useState<{ done: number; total: number; label: string }>();
@@ -85,11 +93,9 @@ function GuideForm({ report }: { report: Entity }) {
     setBusy(format);
     setError(undefined);
     try {
-      const { blob, extension } = await exportGuide(guide, format, pptx);
-      downloadBlob(
-        blob,
-        `${report.name.replace(/[\\/:*?"<>|]+/g, "-")} - User Guide${format === "pptx-live" ? " (live)" : ""}.${extension}`,
-      );
+      const rows = format === "html-app" ? readRows() : undefined;
+      const { blob, extension } = await exportGuide(guide, format, pptx, rows && viewerSource(rows, report));
+      downloadBlob(blob, `${report.name.replace(/[\\/:*?"<>|]+/g, "-")} - ${FILE_NAMES[format]}.${extension}`);
     } catch (reason) {
       setError(errorText(reason));
     }

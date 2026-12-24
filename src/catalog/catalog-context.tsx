@@ -2,8 +2,10 @@ import type ExcelJS from "exceljs";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { baseName, downloadBlob } from "@/lib/utils";
+import { viewer } from "@/lib/viewer";
 import {
   analyzeWorkbook,
+  type CatalogData,
   createWorkbook,
   formatWorkbook,
   loadWorkbook,
@@ -42,6 +44,8 @@ interface CatalogState {
 }
 
 interface CatalogApi extends CatalogState {
+  /** The rows of the workbook as they are now. */
+  readRows: () => CatalogData | undefined;
   pickFile: () => Promise<void>;
   reconnect: () => Promise<void>;
   openUpload: (file: File) => Promise<void>;
@@ -67,15 +71,26 @@ const POLL_MS = 2000;
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 const DEMO_NAME = "datacatalog-sample.xlsx";
 
+/** An exported file opens on its own rows; the app looks for the last workbook. */
+const opened = (): CatalogState => ({
+  status: viewer ? "ready" : "starting",
+  catalog: viewer && {
+    ...buildCatalog(viewer.data as CatalogData),
+    images: new Map(Object.entries(viewer.images)),
+  },
+  canWrite: false,
+  pendingDownload: false,
+});
+
 export function CatalogProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<CatalogState>({ status: "starting", canWrite: false, pendingDownload: false });
+  const [state, setState] = useState<CatalogState>(opened);
   const source = useRef<Source | undefined>(undefined);
   const workbook = useRef<ExcelJS.Workbook | undefined>(undefined);
   /** The file as it was read: given back as a copy before its columns are renamed. */
   const original = useRef<ArrayBuffer | undefined>(undefined);
   const lastModified = useRef(0);
   const busy = useRef(false);
-  const [editor, setEditorState] = useState(() => localStorage.getItem(EDITOR_KEY) === "1");
+  const [editor, setEditorState] = useState(() => !viewer && localStorage.getItem(EDITOR_KEY) === "1");
   const setEditor = useCallback((on: boolean) => {
     setEditorState(on);
     localStorage.setItem(EDITOR_KEY, on ? "1" : "0");
@@ -169,6 +184,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
 
   // On start, reopen the last file if the browser still allows it.
   useEffect(() => {
+    if (viewer) return;
     void (async () => {
       const handle = await storedHandle();
       if (!handle) return patch({ status: "welcome" });
@@ -257,6 +273,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       editor,
       setEditor,
       mutate,
+      readRows: () => workbook.current && readCatalogData(workbook.current),
       pickFile: async () => {
         if (!canWriteFiles) {
           // Firefox and Safari: read the file once, changes can only be downloaded.

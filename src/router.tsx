@@ -1,6 +1,7 @@
 import { createHashHistory, createRootRoute, createRoute, createRouter, redirect } from "@tanstack/react-router";
 import { type Selection, validateSelection } from "@/catalog/navigation";
 import { isScopeId } from "@/catalog/schema";
+import { viewer } from "@/lib/viewer";
 import { ReportPage } from "@/routes/report-page";
 import { RootLayout } from "@/routes/root-layout";
 import { ScopePage } from "@/routes/scope-page";
@@ -13,9 +14,16 @@ const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",
   beforeLoad: () => {
+    // An exported file opens on its report.
+    if (viewer) throw redirect({ to: "/$scope", params: { scope: "usage" }, search: { l1: viewer.name } });
     throw redirect({ to: "/$scope", params: { scope: "glossary" }, search: {} });
   },
 });
+
+/** The pages an exported file does not have. */
+const appOnly = () => {
+  if (viewer) throw redirect({ to: "/" });
+};
 
 export const scopeRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -45,6 +53,7 @@ export const settingsRoute = createRoute({
   validateSearch: (search: Record<string, unknown>): { tab?: string } => ({
     tab: typeof search.tab === "string" ? search.tab : undefined,
   }),
+  beforeLoad: appOnly,
   component: SettingsPage,
 });
 
@@ -54,6 +63,7 @@ export const reportRoute = createRoute({
   validateSearch: (search: Record<string, unknown>): { name?: string } => ({
     name: typeof search.name === "string" && search.name ? search.name : undefined,
   }),
+  beforeLoad: appOnly,
   component: ReportPage,
 });
 

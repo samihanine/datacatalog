@@ -2,11 +2,13 @@
 import { parseFilters } from "@shared/filters";
 import { type ExportFormat, type Guide, PPTX_DEFAULTS, type PptxOptions } from "@shared/guide";
 import { type PowerBiLink, parseLink } from "@shared/links";
+import type { ViewerSource } from "@shared/viewer";
 import { guideHtml } from "./html";
 import { type LiveReport, liveReport } from "./live";
 import { portalUrls } from "./portal";
 import { type BuiltSection, guidePptx, scaleOf, tooTall } from "./pptx";
 import { refreshReport, sectionPage, sectionView } from "./sections";
+import { viewerHtml } from "./viewer";
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -109,13 +111,23 @@ async function withPortal(guide: Guide, sections: BuiltSection[]) {
   return { guide: opened, sections: placed };
 }
 
-export async function exportGuide(asked: Guide, format: ExportFormat, options: PptxOptions = PPTX_DEFAULTS) {
+export async function exportGuide(
+  asked: Guide,
+  format: ExportFormat,
+  options: PptxOptions = PPTX_DEFAULTS,
+  source?: ViewerSource,
+) {
   const { sections: built, warnings } = await buildSections(asked, () => undefined);
   const { guide, sections } = await withPortal(asked, built);
   if (guide.pages.some((p) => p.sections.length) && !sections.some((s) => s.view))
     throw new Error(warnings.find((w) => w.includes("could not be pictured")) ?? "No section could be pictured.");
   if (format === "html") {
     return { file: Buffer.from(await guideHtml(guide, sections)), type: "text/html; charset=utf-8", extension: "html" };
+  }
+  if (format === "html-app") {
+    if (!source) throw new Error("The rows of the catalog are missing.");
+    const html = await viewerHtml(guide, sections, source);
+    return { file: Buffer.from(html), type: "text/html; charset=utf-8", extension: "html" };
   }
   let live: Map<string, LiveReport> | undefined;
   if (format === "pptx-live") {

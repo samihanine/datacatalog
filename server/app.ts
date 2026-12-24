@@ -6,6 +6,7 @@ import { join, normalize } from "node:path";
 import type { ExportFormat, Guide, PptxOptions, ReportEmbed } from "@shared/guide";
 import type { Found } from "@shared/import";
 import { parseDatasetLink, parseLink } from "@shared/links";
+import type { ViewerSource } from "@shared/viewer";
 import { authStatus, SignInRequired, signIn, signOut } from "./auth";
 import { embedUrl, engine, reportStructure } from "./capture";
 import { buildSections, exportGuide, refreshGuide } from "./guide";
@@ -143,12 +144,13 @@ async function api(request: Request, path: string): Promise<Response> {
       });
     }
     case "POST /api/guide/export": {
-      const { guide, format, options } = (await request.json()) as {
+      const { guide, format, options, source } = (await request.json()) as {
         guide: Guide;
         format: ExportFormat;
         options?: PptxOptions;
+        source?: ViewerSource;
       };
-      const { file, type, extension } = await exportGuide(guide, format, options);
+      const { file, type, extension } = await exportGuide(guide, format, options, source);
       return new Response(new Uint8Array(file), { headers: { "Content-Type": type, "X-Extension": extension } });
     }
   }

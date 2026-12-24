@@ -29,7 +29,7 @@ import { parseLink } from "@shared/links";
 import JSZip from "jszip";
 import PptxGenJS from "pptxgenjs";
 import type { ShotVisual } from "./capture";
-import { type LiveReport, type LiveSettings, liveName, liveVisual, withLive } from "./live";
+import { type LiveAddin, type LiveReport, liveName, liveVisual, withLive } from "./live";
 import { type Person, peopleOf } from "./people";
 import { cutOut, type SectionView } from "./sections";
 import {
@@ -66,7 +66,6 @@ const shadow = (): PptxGenJS.ShadowProps => ({
 const PHOTOS = {
   cover: { w: 550, h: 655 },
   agenda: { w: 1600, h: 1058 },
-  end: { w: 2400, h: 1350 },
   logo: { w: 1274, h: 472 },
 };
 const ASSETS = join(import.meta.dir, "..", "assets", "template");
@@ -74,6 +73,11 @@ const ASSETS = join(import.meta.dir, "..", "assets", "template");
 /** The panel of the legend and the place of the view, on every section's slide. */
 const PANEL: Box = { x: 0.25, y: 1, w: 3.95, h: 6.25 };
 export const VIEW: Box = { x: 4.45, y: 1.25, w: 8.6, h: 5.8 };
+/** The same on a slide with live visuals, which need more room: the add-in keeps some for its own interface. */
+const LIVE_PANEL: Box = { ...PANEL, w: 3.3 };
+const LIVE_VIEW: Box = { x: 3.8, y: 1.25, w: 9.28, h: 5.95 };
+/** What the add-in shows beside a visual (its folded filters) and under it, in inches. */
+const ADDIN = { w: 0.42, h: 0.36 };
 /** Under this share of its real size, a view is hard to read. */
 const MIN_SCALE = 0.6;
 /** Splitting a section is worth it when its height alone costs this much of the size its width allows. */
@@ -621,14 +625,15 @@ function legend(
   before: string,
   items: { text: Paragraph[]; color: string }[],
   after = "",
+  panel = PANEL,
 ) {
   slide.addShape("rect", {
-    ...PANEL,
+    ...panel,
     fill: { color: "FFFFFF" },
     line: { color: "E7E7E7", width: 0.75 },
     shadow: shadow(),
   });
-  const inside = { x: 0.36, w: 3.72 };
+  const inside = { x: 0.36, w: panel.w - 0.23 };
   text(
     slide,
     subtitle,
@@ -810,11 +815,32 @@ export function apart(frames: Box[], gap = 0.05): Box[] {
   return out;
 }
 
+/**
+ * Where a section with live visuals goes on its slide. A live visual is drawn again by Power BI at the size it is
+ * given, its texts at their real size: shrunk like a picture, it would be cut. So the section is spread over the room
+ * there is, each side on its own, up to the real size of its smallest visual and what the add-in shows around it.
+ */
+export function livePlaces(zone: Box, alive: Box[]) {
+  const spread = (at: "w" | "h") => {
+    const smallest = Math.min(...alive.map((visual) => visual[at]));
+    return Math.min(LIVE_VIEW[at] / zone[at], (1 + (ADDIN[at] * 96) / Math.max(1, smallest)) / 96);
+  };
+  const [kx, ky] = [spread("w"), spread("h")];
+  const k = Math.min(kx, ky);
+  const left = LIVE_VIEW.x + (LIVE_VIEW.w - zone.w * kx) / 2;
+  const at = (b: Box) => ({ x: left + (b.x - zone.x) * kx, y: LIVE_VIEW.y + (b.y - zone.y) * ky });
+  return {
+    live: (b: Box): Box => ({ ...at(b), w: b.w * kx, h: b.h * ky }),
+    /** A picture keeps its proportions: a slicer, or a live visual where the add-in cannot run. */
+    picture: (b: Box): Box => ({ ...at(b), w: b.w * k, h: b.h * k }),
+  };
+}
+
 async function sectionSlide(
   pptx: PptxGenJS,
   { page, section, view }: BuiltSection,
   title: string,
-  live: { reports: Map<string, LiveReport>; addins: LiveSettings[] } | undefined,
+  live: { reports: Map<string, LiveReport>; addins: LiveAddin[] } | undefined,
   numberColor: (color: string) => string,
   warnings: string[],
 ) {
@@ -824,54 +850,66 @@ async function sectionSlide(
     text: [{ runs: boldRuns(visual.name) }, ...paragraphs(visual.text)],
     color: numberColor(TYPE_COLORS[visual.type].slice(1)),
   }));
+  const report = view && live?.reports.get(view.link.report);
+  const alive = report ? view.shot.visuals.filter((visual) => isLive(visual, view.zone)) : [];
   const readable = legend(
     slide,
     `${page.name.toUpperCase()} – ${section.name}`,
     section.description,
     items,
     section.rules,
+    alive.length ? LIVE_PANEL : PANEL,
   );
   if (!readable)
     warnings.push(`${page.name} › ${section.name}: the text is long, it is written very small on its slide.`);
   if (!view) return;
-  const { shot, zone, frames, link } = view;
-  const k = scaleOf(zone) / 96;
-  const box: Box = { x: VIEW.x + (VIEW.w - zone.w * k) / 2, y: VIEW.y, w: zone.w * k, h: zone.h * k };
-  const place = (b: Box): Box => ({
-    x: box.x + (b.x - zone.x) * k,
-    y: box.y + (b.y - zone.y) * k,
-    w: b.w * k,
-    h: b.h * k,
-  });
-  const report = live?.reports.get(link.report);
-  const alive = report ? shot.visuals.filter((visual) => isLive(visual, zone)) : [];
-  // A slicer drawn over a live visual would disappear under it: its picture is put back on top.
-  const over = shot.visuals.filter(
-    (visual) =>
-      !visual.hidden && SLICER_TYPES.has(visual.type) && meets(visual, zone) && alive.some((v) => meets(v, visual)),
-  );
-  const [whole, ...parts] = await cutOut(shot, [zone, ...alive, ...over]);
-  if (whole)
-    slide.addImage({
-      data: dataUrl(whole.data),
-      ...box,
-      hyperlink: { url: view.url },
-      altText: `${page.name} – ${section.name}`,
-    });
-  if (live && report)
+  const { shot, zone, frames } = view;
+  let boxes: Box[];
+  if (live && report && alive.length) {
+    const places = livePlaces(zone, alive);
+    // What is not live (slicers, cards of text) is a picture, drawn last: under a live visual it would disappear.
+    const still = shot.visuals.filter(
+      (visual) => !visual.hidden && !DECOR_TYPES.has(visual.type) && meets(visual, zone) && !alive.includes(visual),
+    );
+    const pictures = await cutOut(shot, [...alive, ...still]);
     alive.forEach((visual, i) => {
-      const picture = parts[i];
+      const picture = pictures[i];
       if (!picture) return;
-      slide.addImage({ data: dataUrl(picture.data), ...place(visual), objectName: liveName(live.addins.length) });
-      live.addins.push(liveVisual(report, shot, visual, page));
+      slide.addImage({
+        data: dataUrl(picture.data),
+        ...places.picture(visual),
+        objectName: liveName(live.addins.length),
+      });
+      live.addins.push({ settings: liveVisual(report, shot, visual, page), box: places.live(visual) });
     });
-  over.forEach((visual, i) => {
-    const picture = parts[alive.length + i];
-    if (picture) slide.addImage({ data: dataUrl(picture.data), ...place(visual) });
-  });
-  const placed = apart(
-    frames.map((f) => ({ x: box.x + f.x * box.w, y: box.y + f.y * box.h, w: f.w * box.w, h: f.h * box.h })),
-  );
+    still.forEach((visual, i) => {
+      const picture = pictures[alive.length + i];
+      if (picture) slide.addImage({ data: dataUrl(picture.data), ...places.picture(visual) });
+    });
+    boxes = frames.map((frame) => {
+      const id = parseLink(section.visuals[frame.number - 1]?.url)?.visual;
+      const box = {
+        x: zone.x + frame.x * zone.w,
+        y: zone.y + frame.y * zone.h,
+        w: frame.w * zone.w,
+        h: frame.h * zone.h,
+      };
+      return alive.some((visual) => visual.id === id) ? places.live(box) : places.picture(box);
+    });
+  } else {
+    const k = scaleOf(zone) / 96;
+    const box: Box = { x: VIEW.x + (VIEW.w - zone.w * k) / 2, y: VIEW.y, w: zone.w * k, h: zone.h * k };
+    const [whole] = await cutOut(shot, [zone]);
+    if (whole)
+      slide.addImage({
+        data: dataUrl(whole.data),
+        ...box,
+        hyperlink: { url: view.url },
+        altText: `${page.name} – ${section.name}`,
+      });
+    boxes = frames.map((f) => ({ x: box.x + f.x * box.w, y: box.y + f.y * box.h, w: f.w * box.w, h: f.h * box.h }));
+  }
+  const placed = apart(boxes);
   // Small frames (a row of slicers) get small numbers.
   frames.forEach((frame, i) => {
     const b = placed[i] as Box;
@@ -902,17 +940,6 @@ const onlySlicers = ({ section, view }: BuiltSection) =>
     return SLICER_TYPES.has(view?.shot.visuals.find((visual) => visual.id === id)?.type ?? "");
   });
 
-const endSlide = (pptx: PptxGenJS) => {
-  const slide = pptx.addSlide();
-  photo(slide, "end.jpg", PHOTOS.end, { x: 0, y: 0, w: W, h: H });
-  text(
-    slide,
-    "Thank you",
-    { x: 0.8, y: 3, w: 11.7, h: 1.4 },
-    { size: 40, color: "FFFFFF", align: "center", valign: "middle" },
-  );
-};
-
 /* ------------------------------ The file ------------------------------ */
 
 /** The guide as a .pptx. `live`: what the add-ins need, by report id; absent, every view is a picture. */
@@ -931,7 +958,7 @@ export async function guidePptx(
   pptx.title = `${guide.report.name} – User Guide`;
   pptx.theme = { headFontFace: FONT, bodyFontFace: FONT };
   const warnings: string[] = [];
-  const addins: LiveSettings[] = [];
+  const addins: LiveAddin[] = [];
 
   coverSlide(pptx, guide);
   if (has("resources")) linksSlides(pptx, guide);
@@ -962,7 +989,6 @@ export async function guidePptx(
     }
   }
   if (collection && has("faq")) pointsSlides(pptx, "Questions and answers", "What readers often ask", collection.faq);
-  if (has("end")) endSlide(pptx);
 
   const zip = await JSZip.loadAsync((await pptx.write({ outputType: "nodebuffer" })) as Buffer);
   await oneParagraphEach(zip);

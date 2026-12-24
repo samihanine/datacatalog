@@ -5,7 +5,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { gunzipSync, gzipSync } from "node:zlib";
-import type { GuidePage } from "@shared/guide";
+import type { Box, GuidePage } from "@shared/guide";
 import { linkUrl, type PowerBiLink } from "@shared/links";
 import type JSZip from "jszip";
 import { accessToken, tenant } from "./auth";
@@ -137,11 +137,19 @@ function extension(settings: LiveSettings) {
 <we:webextension xmlns:we="${WE}" id="{${randomUUID().toUpperCase()}}"><we:reference id="wa200003233" version="2.0.0.3" store="en-US" storeType="OMEX"/><we:alternateReferences><we:reference id="WA200003233" version="2.0.0.3" store="WA200003233" storeType="OMEX"/></we:alternateReferences><we:properties>${properties}</we:properties><we:bindings/><we:snapshot xmlns:r="${REL}" r:embed="rId1"/></we:webextension>`;
 }
 
-/** The name of the picture an add-in takes the place of. */
+/** An add-in and its place on the slide, in inches: larger than its picture, which keeps its proportions. */
+export interface LiveAddin {
+  settings: LiveSettings;
+  box: Box;
+}
+
+/** The name of the picture an add-in stands for. */
 export const liveName = (n: number) => `Power BI live ${n}`;
 
-/** Puts the add-ins in a PowerPoint, each in the place of the picture that bears its name. */
-export async function withLive(zip: JSZip, live: LiveSettings[]) {
+const emu = (inches: number) => Math.round(inches * 914400);
+
+/** Puts the add-ins in a PowerPoint. The picture that bears the name of one is only left where it cannot run. */
+export async function withLive(zip: JSZip, live: LiveAddin[]) {
   if (!live.length) return;
   for (const path of Object.keys(zip.files).filter((p) => /^ppt\/slides\/slide\d+\.xml$/.test(p))) {
     const relsPath = `${path.replace("slides/", "slides/_rels/")}.rels`;
@@ -152,9 +160,10 @@ export async function withLive(zip: JSZip, live: LiveSettings[]) {
       const id = /<p:cNvPr id="(\d+)"/.exec(pic)?.[1];
       const media = /r:embed="([^"]+)"/.exec(pic)?.[1];
       const image = new RegExp(`<Relationship [^>]*Id="${media}"[^>]*>`).exec(rels)?.[0].match(/Target="([^"]+)"/)?.[1];
-      const place = /<a:off [^>]*\/>\s*<a:ext c[^>]*\/>/.exec(pic)?.[0];
-      const settings = live[n];
-      if (!settings || !id || !image || !place) return pic;
+      const addin = live[n];
+      if (!addin || !id || !image) return pic;
+      const { settings, box } = addin;
+      const place = `<a:off x="${emu(box.x)}" y="${emu(box.y)}"/><a:ext cx="${emu(box.w)}" cy="${emu(box.h)}"/>`;
       const part = `webextension${n + 1}.xml`;
       zip.file(`ppt/webextensions/${part}`, extension(settings));
       zip.file(

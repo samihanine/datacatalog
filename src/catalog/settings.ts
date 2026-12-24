@@ -1,4 +1,4 @@
-import { type ExportFormat, PPTX_DEFAULTS, type PptxOptions } from "@shared/guide";
+import { EXPORT_FORMATS, type ExportFormat, PPTX_DEFAULTS, type PptxOptions } from "@shared/guide";
 import { useSyncExternalStore } from "react";
 
 export interface Settings {
@@ -16,13 +16,22 @@ const KEY = "datacatalog:settings";
 const DEFAULTS: Settings = {
   preview: true,
   reportPage: true,
-  exports: ["pptx", "pptx-live", "html"],
+  exports: Object.keys(EXPORT_FORMATS) as ExportFormat[],
   pptx: PPTX_DEFAULTS,
 };
 
+/** `known`: the formats there were when the settings were saved. */
+type Saved = Settings & { known: ExportFormat[] };
+const FIRST: ExportFormat[] = ["pptx", "pptx-live", "html"];
+
 const read = (): Settings => {
   try {
-    return { ...DEFAULTS, ...(JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Settings>) };
+    const { known = FIRST, ...saved } = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Saved>;
+    // A format added since the choice was made is offered, until it is switched off.
+    const exports = DEFAULTS.exports.filter(
+      (format) => (saved.exports ?? DEFAULTS.exports).includes(format) || !known.includes(format),
+    );
+    return { ...DEFAULTS, ...saved, exports };
   } catch {
     return DEFAULTS;
   }
@@ -34,7 +43,7 @@ const listeners = new Set<() => void>();
 export function updateSettings(patch: Partial<Settings>) {
   current = { ...current, ...patch };
   try {
-    localStorage.setItem(KEY, JSON.stringify(current));
+    localStorage.setItem(KEY, JSON.stringify({ ...current, known: DEFAULTS.exports } satisfies Saved));
   } catch {
     // Private mode: the setting lasts until the page is closed.
   }

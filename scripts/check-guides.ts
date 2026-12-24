@@ -9,10 +9,12 @@ import { closeBrowser, reportStructure } from "../server/capture";
 import { buildSections, exportGuide } from "../server/guide";
 import { EXPORT_FORMATS, type ExportFormat, PPTX_SLIDES, type PptxSlide } from "../shared/guide";
 import { parseLink } from "../shared/links";
+import type { ViewerFile } from "../shared/viewer";
 import type { CatalogData } from "../src/catalog/excel";
 import { guideOf } from "../src/catalog/guide";
 import { buildCatalog } from "../src/catalog/model";
 import { SAMPLE_DATA } from "../src/catalog/sample-data";
+import { viewerSource } from "../src/catalog/viewer";
 import { standIn } from "./demo";
 
 const expect = (what: string, ok: boolean) => {
@@ -69,7 +71,12 @@ expect(
 const count = async (file: Buffer, pattern: RegExp) =>
   Object.keys((await JSZip.loadAsync(file)).files).filter((path) => pattern.test(path)).length;
 for (const format of Object.keys(EXPORT_FORMATS) as ExportFormat[]) {
-  const { file, extension } = await exportGuide(guide, format);
+  const { file, extension } = await exportGuide(
+    guide,
+    format,
+    undefined,
+    viewerSource(SAMPLE_DATA as CatalogData, report),
+  );
   await Bun.write(join(folder, `${format}.${extension}`), file);
   if (format === "html") {
     const html = file.toString();
@@ -78,9 +85,26 @@ for (const format of Object.keys(EXPORT_FORMATS) as ExportFormat[]) {
       "the page has every frame",
       (html.match(/class="frame"/g) ?? []).length === sections.flatMap((s) => s.section.visuals).length,
     );
+  } else if (format === "html-app") {
+    const html = file.toString();
+    const written = JSON.parse(
+      /<script type="application\/json" id="datacatalog">(.*?)<\/script>/.exec(html)?.[1] ?? "{}",
+    ) as ViewerFile;
+    expect(
+      "the app in a file loads nothing from elsewhere",
+      !/<(?:script|link)[^>]*(?:src|href)="(?!data:)/.test(html),
+    );
+    expect("it has every section", Object.keys(written.sections ?? {}).length === sections.length);
+    expect("it only has its own report", written.data?.report?.length === 1);
   } else {
     const live = await count(file, /^ppt\/webextensions\/webextension\d+\.xml$/);
     const alive = sections.flatMap((s) => s.section.visuals).length - 3;
+    if (live) {
+      const slide = await (await JSZip.loadAsync(file)).file("ppt/slides/slide13.xml")?.async("string");
+      const height = Number(/<p:graphicFrame>.*?<a:ext cx="\d+" cy="(\d+)"/s.exec(slide ?? "")?.[1]) / 914400;
+      const real = (sections[1]?.view?.shot.visuals.find((v) => v.title === "Headline cards")?.h ?? 0) / 96;
+      expect("a live visual is at least as tall as in Power BI", height >= real && real > 0);
+    }
     expect(`${format}: ${live} live visuals`, live === (format === "pptx" ? 0 : alive));
     expect(
       `${format}: one slide per section and more`,

@@ -161,7 +161,7 @@ The gear in the header opens **Settings**, in tabs:
 - **Power BI**: the Microsoft sign-in, and **Add a report or a semantic model**. Paste its address: its pages and visuals,
   or its tables, columns and measures, become draft rows with empty texts. Pasted again, only what is new is added. A
   semantic model needs the Build permission; no data is read.
-- **User guides**: the files offered (PowerPoint with pictures, PowerPoint with live Power BI, web page, or none).
+- **User guides**: the files offered (PowerPoint with pictures, PowerPoint with live Power BI, web page, web page like the app, or none).
 - **PowerPoint export**: the slides to leave out (filters pane, on-page filters, agenda…) and the color of the numbers.
 - **Images**: the pictures kept in the Excel file.
 - **AI prompt**: the instructions to give an AI with the Excel file: what each sheet holds, what is shown in the guides,
@@ -186,16 +186,20 @@ own, without the portal around it.
 - **User guide** (on a report): takes the pictures, says what to look at (a visual not found, a section too tall to
   be read…), then gives the files:
 
-| File                 | For                                                                                           |
-| -------------------- | --------------------------------------------------------------------------------------------- |
-| PowerPoint, pictures | Everyone. Texts, frames and numbers are native and editable                                   |
-| PowerPoint, live     | Readers with access to the report: each visual is Microsoft's Power BI add-in, over a picture |
-| Web page             | Everyone. One HTML file: contents, search, clickable frames, glossary terms                   |
+| File                    | For                                                                                                                                                                                             |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PowerPoint, pictures    | Everyone. Texts, frames and numbers are native and editable                                                                                                                                     |
+| PowerPoint, live        | Readers with access to the report: each visual is Microsoft's Power BI add-in, over a picture                                                                                                   |
+| Web page                | Everyone. One HTML file: contents, search, clickable frames, glossary terms                                                                                                                     |
+| Web page, like this app | Everyone. The app itself in one HTML file, read only: this report with its collection and its pictures, the whole glossary and the whole dictionary. No editor, settings, report page or export |
+
+In the live PowerPoint, the visuals are larger than in the other one: the add-in keeps a strip on the right for its folded
+filters, and draws a visual again at the size it has instead of shrinking it.
 
 **Pictures show the figures you can see to every reader of the file.** Fill the report's `filters` to choose the scope.
 
 A guide has, in this order: cover, links to the reports of the collection, contacts, versions, agenda, pages, key points (collection, then report),
-KPIs, Filters pane, one slide per section (the numbered legend on the left, the view on the right), FAQ, end. A slide
+KPIs, Filters pane, one slide per section (the numbered legend on the left, the view on the right), FAQ. A slide
 with nothing to say is left out. Its look is in `server/pptx.ts` and `assets/template/` (its icons are Lucide's, ISC).
 
 ## 5. Repo structure
@@ -211,6 +215,7 @@ server/                  The local server (Bun), only reachable from this comput
   sections.ts            A section cut out of its page, with its frames
   pptx.ts, live.ts       The PowerPoint, and its live visuals
   html.ts                The web page
+  viewer.ts              The app as one file to read, built by Vite when its code changed
 shared/                  What both use: Power BI links, filters, the content of a guide
 scripts/                 dev, demo (a stand-in for Power BI), check-guides
 assets/template/         The pictures of the slides

@@ -9,6 +9,7 @@ import { ENTITY_TABLES, TABS } from "@/catalog/schema";
 import { useSettings } from "@/catalog/settings";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { viewer } from "@/lib/viewer";
 import { BrandMark } from "./brand";
 
 const tabClass = (active: boolean) =>
@@ -82,9 +83,13 @@ export function AppHeader({ onSearch }: { onSearch: () => void }) {
           <SearchIcon />
           <kbd className="bg-muted rounded border px-1 font-sans text-[10px]">⌘K</kbd>
         </Button>
-        <IssuesButton />
-        <ReportLink />
-        <SettingsLink />
+        {!viewer && (
+          <>
+            <IssuesButton />
+            <ReportLink />
+            <SettingsLink />
+          </>
+        )}
       </div>
     </header>
   );

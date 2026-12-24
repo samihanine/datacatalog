@@ -92,7 +92,7 @@ export interface Guide {
   date: string;
 }
 
-export type ExportFormat = "pptx" | "pptx-live" | "html";
+export type ExportFormat = "pptx" | "pptx-live" | "html" | "html-app";
 export const EXPORT_FORMATS: Record<ExportFormat, { label: string; hint: string }> = {
   pptx: { label: "PowerPoint, pictures", hint: "Reads without a Power BI licence. Texts stay editable." },
   "pptx-live": {
@@ -100,6 +100,10 @@ export const EXPORT_FORMATS: Record<ExportFormat, { label: string; hint: string 
     hint: "Visuals are live for readers with access to the report; slicers stay pictures.",
   },
   html: { label: "Web page, pictures", hint: "One HTML file: contents, search, clickable frames. No licence needed." },
+  "html-app": {
+    label: "Web page, like this app",
+    hint: "One HTML file to browse as here: this report with its pictures, the glossary, the dictionary. Read only.",
+  },
 };
 
 /** The slides of the PowerPoint one can do without, in the order of the file. */
@@ -117,7 +121,6 @@ export const PPTX_SLIDES = {
   filterPane: { label: "Filters pane", hint: "The panel on the side of the report, with its pictures." },
   filterSections: { label: "On-page filters", hint: "The sections that only hold slicers." },
   faq: { label: "Questions and answers", hint: "The FAQ of the collection." },
-  end: { label: "Last slide", hint: "“Thank you”." },
 } as const;
 export type PptxSlide = keyof typeof PPTX_SLIDES;
 

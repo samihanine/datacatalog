@@ -1,7 +1,9 @@
 import type { ExportFormat, Guide, PptxOptions, ReportEmbed, ReportStructure, SectionPreview } from "@shared/guide";
 import type { Found } from "@shared/import";
 import type { PowerBiLink } from "@shared/links";
+import type { ViewerSource } from "@shared/viewer";
 import { useSyncExternalStore } from "react";
+import { viewer } from "./viewer";
 
 /** The local server (`bun run start`). Opened as a single HTML file, or hosted elsewhere, the app works without it. */
 export interface ServerState {
@@ -55,7 +57,8 @@ export async function signOut() {
   await refreshServer();
 }
 
-let started = false;
+// An exported file has no server to look for.
+let started = Boolean(viewer);
 export function useServer(): ServerState {
   return useSyncExternalStore(
     (listener) => {
@@ -154,7 +157,8 @@ export async function prepareGuide(
   }
 }
 
-export async function exportGuide(guide: Guide, format: ExportFormat, options: PptxOptions) {
-  const response = await request("/api/guide/export", { guide, format, options });
+/** `source`: the rows, for the file that is the app itself. */
+export async function exportGuide(guide: Guide, format: ExportFormat, options: PptxOptions, source?: ViewerSource) {
+  const response = await request("/api/guide/export", { guide, format, options, source });
   return { blob: await response.blob(), extension: response.headers.get("X-Extension") ?? "bin" };
 }
