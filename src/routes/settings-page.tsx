@@ -1,4 +1,3 @@
-import { Switch } from "@base-ui/react/switch";
 import {
   EXPORT_FORMATS,
   type ExportFormat,
@@ -34,11 +33,12 @@ import { toast } from "sonner";
 import { useCatalog } from "@/catalog/catalog-context";
 import { deleteImage, saveImage } from "@/catalog/edit";
 import { aiPrompt } from "@/catalog/prompt";
-import { updateSettings, useSettings } from "@/catalog/settings";
+import { showSlide, updateSettings, useSettings } from "@/catalog/settings";
 import { ExportForm } from "@/components/catalog/export-form";
 import { ImportForm } from "@/components/catalog/import-form";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
+import { Toggle } from "@/components/ui/toggle";
 import { pickImage, readImage } from "@/lib/images";
 import { refreshServer, signIn, signOut, useServer } from "@/lib/server";
 import { setTheme, useTheme } from "@/lib/theme";
@@ -51,36 +51,6 @@ function Section({ title, description, children }: { title: string; description?
       {description && <p className="text-muted-foreground mt-0.5 text-sm">{description}</p>}
       <div className="mt-4 flex flex-col gap-4">{children}</div>
     </section>
-  );
-}
-
-function Toggle({
-  label,
-  hint,
-  checked,
-  onChange,
-}: {
-  label: string;
-  hint?: string;
-  checked: boolean;
-  onChange: (on: boolean) => void;
-}) {
-  return (
-    // biome-ignore lint/a11y/noLabelWithoutControl: the switch inside is the control
-    <label className="flex cursor-pointer items-center gap-4">
-      <span className="min-w-0 flex-1">
-        <span className="block text-sm font-medium">{label}</span>
-        {hint && <span className="text-muted-foreground block text-sm">{hint}</span>}
-      </span>
-      <Switch.Root
-        checked={checked}
-        onCheckedChange={onChange}
-        aria-label={label}
-        className="data-[checked]:bg-foreground bg-input focus-visible:ring-ring/50 relative h-5 w-9 shrink-0 rounded-full transition-colors outline-none focus-visible:ring-2"
-      >
-        <Switch.Thumb className="bg-background absolute top-0.5 left-0.5 size-4 rounded-full shadow-sm transition-transform data-[checked]:translate-x-4" />
-      </Switch.Root>
-    </label>
   );
 }
 
@@ -393,9 +363,7 @@ function PowerPointTab() {
               label={label}
               hint={hint}
               checked={!pptx.without.includes(id)}
-              onChange={(on) =>
-                set({ without: on ? pptx.without.filter((other) => other !== id) : [...pptx.without, id] })
-              }
+              onChange={(on) => showSlide(id, on)}
             />
           ),
         )}

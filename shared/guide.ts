@@ -69,6 +69,8 @@ export interface GuideCollection {
   /** Other useful links. */
   resources: string;
   faq: string;
+  /** The table of what growth is compared with, by KPI. */
+  comparisons: string;
   versions: string;
 }
 
@@ -118,9 +120,13 @@ export const PPTX_SLIDES = {
   pages: { label: "Overview of the pages", hint: "What each page is for." },
   rules: { label: "Key points", hint: "What to beware of, for the collection then for the report." },
   kpis: { label: "KPIs", hint: "The KPIs of the report." },
-  filterPane: { label: "Filters pane", hint: "The panel on the side of the report, with its pictures." },
-  filterSections: { label: "On-page filters", hint: "The sections that only hold slicers." },
+  filterPane: { label: "Filters pane", hint: "The slide of the panel on the side of the report, with its pictures." },
+  filterSections: {
+    label: "Top page filters",
+    hint: "The slides of the filters at the top of each page: the sections that only hold slicers.",
+  },
   faq: { label: "Questions and answers", hint: "The FAQ of the collection." },
+  comparisons: { label: "Comparison rules", hint: "Week to week or date to date, by KPI: the last slide." },
 } as const;
 export type PptxSlide = keyof typeof PPTX_SLIDES;
 
@@ -281,6 +287,22 @@ export function around(boxes: Box[]): Box | undefined {
     y,
     w: Math.max(...boxes.map((b) => b.x + b.w)) - x,
     h: Math.max(...boxes.map((b) => b.y + b.h)) - y,
+  };
+}
+
+/** A cell of the comparison rules that says what does not exist yet. */
+export const LATER = /^(?:to be|coming)\b/i;
+
+/** The comparison rules: their table, and the remarks written around it. */
+export function comparisonsOf(text: string) {
+  const lines = text.split("\n");
+  const inTable = (line: string) => line.trim().startsWith("|");
+  return {
+    table: lines.filter(inTable).join("\n"),
+    notes: lines
+      .filter((line) => !inTable(line))
+      .join("\n")
+      .trim(),
   };
 }
 

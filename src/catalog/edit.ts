@@ -105,6 +105,9 @@ export function updateEntity(wb: ExcelJS.Workbook, entity: Entity, values: Row, 
   const oldPath = namesOf(entity);
   const ownColumn = columns[columns.length - 1] as string;
   const newName = values[ownColumn] ?? entity.name;
+  const { idColumn } = TABLE_BY_NAME[entity.table];
+  // The identifier follows a new address: left empty, it is read again from it (see `formatWorkbook`).
+  const moved = idColumn && values.url !== undefined && values.url !== (entity.row.url ?? "") ? { [idColumn]: "" } : {};
   const newPath = [...(newParent ? namesOf(newParent) : oldPath.slice(0, -1)), newName];
 
   let done = false; // duplicated rows: only the first one is the element the catalog shows
@@ -115,7 +118,7 @@ export function updateEntity(wb: ExcelJS.Workbook, entity: Entity, values: Row, 
         done = true;
         return true;
       },
-      set: () => ({ ...values, ...pathValues(entity.table, newPath) }),
+      set: () => ({ ...values, ...moved, ...pathValues(entity.table, newPath) }),
     },
   });
 

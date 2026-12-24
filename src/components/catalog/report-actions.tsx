@@ -1,5 +1,5 @@
-import { EXPORT_FORMATS, type ExportFormat, type ReportStructure } from "@shared/guide";
-import { useNavigate } from "@tanstack/react-router";
+import { EXPORT_FORMATS, type ExportFormat, PPTX_SLIDES, type ReportStructure } from "@shared/guide";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { BookOpenIcon, DownloadIcon, ListChecksIcon, Loader2Icon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useCatalog } from "@/catalog/catalog-context";
@@ -11,10 +11,11 @@ import { guideOf } from "@/catalog/guide";
 import { type Entity, pathOf } from "@/catalog/model";
 import { linkTo } from "@/catalog/navigation";
 import type { TableName } from "@/catalog/schema";
-import { useSettings } from "@/catalog/settings";
+import { showSlide, useSettings } from "@/catalog/settings";
 import { aboutReport, viewerSource } from "@/catalog/viewer";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
+import { Toggle } from "@/components/ui/toggle";
 import { exportGuide, type Prepared, prepareGuide, reportStructure, useServer } from "@/lib/server";
 import { downloadBlob } from "@/lib/utils";
 
@@ -127,6 +128,27 @@ function GuideForm({ report }: { report: Entity }) {
             </p>
           )}
         </div>
+
+        {exports.some((format) => format.startsWith("pptx")) && (
+          <fieldset className="flex flex-col gap-3 rounded-lg border p-3" disabled={Boolean(busy)}>
+            <legend className="px-1 font-medium">In the PowerPoint</legend>
+            {(["filterPane", "filterSections"] as const).map((id) => (
+              <Toggle
+                key={id}
+                {...PPTX_SLIDES[id]}
+                checked={!pptx.without.includes(id)}
+                onChange={(on) => showSlide(id, on)}
+              />
+            ))}
+            <p className="text-muted-foreground">
+              The other slides are in{" "}
+              <Link to="/settings" search={{ tab: "powerpoint" }} className="underline underline-offset-4">
+                Settings › PowerPoint export
+              </Link>
+              .
+            </p>
+          </fieldset>
+        )}
 
         {step && <ProgressBar step={step} />}
         {error && <p className="text-destructive">{error}</p>}

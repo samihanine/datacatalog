@@ -9,11 +9,13 @@ import {
   FlagIcon,
   FolderIcon,
   FunctionSquareIcon,
+  HashIcon,
   ImageIcon,
   LightbulbIcon,
   LinkIcon,
   MessageSquareIcon,
   ShieldCheckIcon,
+  TagIcon,
   UsersIcon,
 } from "lucide-react";
 import { useCatalog } from "@/catalog/catalog-context";
@@ -70,7 +72,9 @@ export function Breadcrumb({ entity }: { entity: Entity }) {
 
 /** Columns the header's pencil edits: the identity of the element, not its long texts. */
 const headerColumns = (entity: Entity) =>
-  TABLE_BY_NAME[entity.table].columns.filter((column) => !LONG_COLUMNS.has(column));
+  TABLE_BY_NAME[entity.table].columns.filter(
+    (column) => !LONG_COLUMNS.has(column) && column !== TABLE_BY_NAME[entity.table].idColumn,
+  );
 
 const LONG_COLUMNS = new Set([
   "business_rules",
@@ -79,6 +83,7 @@ const LONG_COLUMNS = new Set([
   "en_synonyms",
   "examples",
   "filters",
+  "short_name",
   ...TEXT_COLUMNS,
   ...DETAIL_COLUMNS,
 ]);
@@ -103,7 +108,7 @@ export function EntityHeader({ entity }: { entity: Entity }) {
             {entity.table === "visual" && <VisualTypeBadge type={entity.visualType as VisualType} />}
           </div>
           {entity.description && entity.table !== "visual" && (
-            <p className="text-muted-foreground mt-1">
+            <p className="text-muted-foreground mt-1 text-sm">
               <Bold text={entity.description} />
             </p>
           )}
@@ -333,11 +338,26 @@ export function EntityList({ entities }: { entities: Entity[] }) {
   );
 }
 
-/** One card per column of the Details tab: authors, status, reliability, flag, comment and links. */
+/** One card per column of the Details tab: short name and id if any, authors, status, reliability, flag, comment, links. */
 export function DetailsBlock({ entity }: { entity: Entity }) {
   const none = <p className="text-muted-foreground text-sm">Nothing yet.</p>;
+  const id = entity.row[TABLE_BY_NAME[entity.table].idColumn ?? ""];
   return (
     <div className="grid gap-4 sm:grid-cols-2">
+      {entity.table === "report" && (
+        <Panel
+          title="Short name"
+          icon={<TagIcon />}
+          action={<EditButton entity={entity} columns={["short_name"]} label="Edit short name" />}
+        >
+          {entity.shortName ? <p className="text-sm">{entity.shortName}</p> : none}
+        </Panel>
+      )}
+      {id && (
+        <Panel title="Power BI id" icon={<HashIcon />}>
+          <p className="font-mono text-sm break-all select-all">{id}</p>
+        </Panel>
+      )}
       <Panel
         title="Authors"
         icon={<UsersIcon />}

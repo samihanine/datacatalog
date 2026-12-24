@@ -6,6 +6,7 @@ export type FieldKind =
   | "parent"
   | "collection"
   | "short"
+  | "text"
   | "markdown"
   | "color"
   | "url"
@@ -36,6 +37,8 @@ export function fieldKind(table: TableName, column: string): FieldKind | undefin
     case "description":
       // The text of a visual is what its number says in the guides: it can hold a list or a bold word.
       return table === "visual" ? "markdown" : "short";
+    case "short_name":
+      return "text";
     case "business_rules":
       return "markdown";
     case "type":
@@ -75,6 +78,7 @@ export function fieldKind(table: TableName, column: string): FieldKind | undefin
 
 export const FIELD_LABELS: Record<string, string> = {
   collection_name: "Collection",
+  short_name: "Short name",
   description: "Description",
   business_rules: "Business rules",
   kpis: "KPIs",
@@ -85,6 +89,7 @@ export const FIELD_LABELS: Record<string, string> = {
   support: "Support",
   resources: "Resources",
   faq: "FAQ",
+  comparison_rules: "Comparison rules",
   versions: "Versions",
   type: "Type",
   folder_path: "Folder",
@@ -118,6 +123,8 @@ export const TEXT_HINTS: Record<string, string> = {
   resources:
     "Useful pages besides the reports of the collection, which are listed by themselves: “### Title”, a sentence, then [Open](https://…).",
   faq: "One “### Question” each, then its answer.",
+  comparison_rules:
+    "A table: Family | KPI | Comment | Week to week | Date to date, with ✔ or “To be added” in the last two. An empty first cell continues the family above. Then one “### Note” per remark. The last slide of the guides.",
   versions: "A table: Version | Date | Comment.",
 };
 

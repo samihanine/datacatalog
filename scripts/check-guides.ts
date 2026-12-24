@@ -87,6 +87,7 @@ for (const format of Object.keys(EXPORT_FORMATS) as ExportFormat[]) {
       "the page has every frame",
       (html.match(/class="frame"/g) ?? []).length === sections.flatMap((s) => s.section.visuals).length,
     );
+    expect("the page has the comparison rules", html.includes('id="comparisons"') && html.includes('class="now"'));
   } else if (format === "html-app") {
     const html = file.toString();
     const written = writtenIn(html);
@@ -105,6 +106,11 @@ for (const format of Object.keys(EXPORT_FORMATS) as ExportFormat[]) {
       const real = (sections[1]?.view?.shot.visuals.find((v) => v.title === "Headline cards")?.h ?? 0) / 96;
       expect("a live visual is at least as tall as in Power BI", height >= real && real > 0);
     }
+    const zip = await JSZip.loadAsync(file);
+    const last = await zip
+      .file(`ppt/slides/slide${await count(file, /^ppt\/slides\/slide\d+\.xml$/)}.xml`)
+      ?.async("string");
+    expect(`${format}: the comparison rules are the last slide`, /<a:tbl>.*rowSpan="3".*✔/s.test(last ?? ""));
     expect(`${format}: ${live} live visuals`, live === (format === "pptx" ? 0 : alive));
     expect(
       `${format}: one slide per section and more`,
@@ -116,6 +122,14 @@ for (const format of Object.keys(EXPORT_FORMATS) as ExportFormat[]) {
 const short = await exportGuide(guide, "pptx", { without: Object.keys(PPTX_SLIDES) as PptxSlide[], numbers: "gold" });
 const plain = sections.filter((s) => s.section.name !== "Top filters").length;
 expect("the slides switched off are left out", (await count(short.file, /^ppt\/slides\/slide\d+\.xml$/)) === plain + 1);
+const noTop = await exportGuide(guide, "pptx", { without: ["filterSections"], numbers: "type" });
+const withTop = await exportGuide(guide, "pptx", { without: [], numbers: "type" });
+expect(
+  "only the filters at the top of the pages are left out when asked",
+  (await count(withTop.file, /^ppt\/slides\/slide\d+\.xml$/)) -
+    (await count(noTop.file, /^ppt\/slides\/slide\d+\.xml$/)) ===
+    sections.length - plain,
+);
 // The whole catalog, with a report nobody can open.
 const all = [...catalog.roots.usage, ...catalog.roots.glossary, ...catalog.roots.dictionary].map(({ key }) => key);
 const guides = catalog.roots.usage.map((one) => guideOf(catalog, one));

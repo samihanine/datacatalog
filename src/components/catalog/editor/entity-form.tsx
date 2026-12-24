@@ -242,6 +242,12 @@ function EntityForm({
             </select>
           </Field>
         );
+      case "text":
+        return (
+          <Field key={column} label={labelText} hint="Shown in the sidebar instead of the name. Optional.">
+            <TextInput value={value} onChange={(event) => set(column)(event.target.value)} />
+          </Field>
+        );
       case "short":
         return (
           <Field key={column} label={labelText}>

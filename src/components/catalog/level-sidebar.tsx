@@ -113,7 +113,7 @@ function FilterResults(props: { roots: Entity[]; query: string; termType: string
   const tokens = normalize(query).split(/\s+/).filter(Boolean);
   const matches = all.filter((entity) => {
     if (termType && entity.termType !== termType) return false;
-    const name = normalize(entity.name);
+    const name = normalize(`${entity.shortName} ${entity.name}`);
     return tokens.every((token) => name.includes(token));
   });
 
@@ -140,7 +140,7 @@ function FilterResults(props: { roots: Entity[]; query: string; termType: string
             >
               <KindIcon entity={entity} className="mt-0.5" />
               <span className="min-w-0 flex-1">
-                <span className="block truncate">{entity.name}</span>
+                <span className="block truncate">{entity.shortName || entity.name}</span>
                 {parents && <span className="text-muted-foreground block truncate text-xs">{parents}</span>}
               </span>
             </Link>
@@ -213,7 +213,7 @@ function TreeNode({ entity, chain, termType }: NodeProps) {
         to="/$scope"
         params={link.params}
         search={link.search}
-        title={plainText(entity.description) || undefined}
+        title={[entity.shortName && entity.name, plainText(entity.description)].filter(Boolean).join("\n") || undefined}
         style={entityStyle(entity.level === 1 ? entity.color : colorOf(entity))}
         className={cn(
           "focus-visible:ring-ring/50 flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm transition-colors outline-none focus-visible:ring-2",
@@ -223,7 +223,7 @@ function TreeNode({ entity, chain, termType }: NodeProps) {
         )}
       >
         <KindIcon entity={entity} />
-        <span className="min-w-0 flex-1 truncate">{entity.name}</span>
+        <span className="min-w-0 flex-1 truncate">{entity.shortName || entity.name}</span>
         {!isLeaf && (
           <ChevronRightIcon
             className={cn("text-muted-foreground size-4 shrink-0 transition-transform", isOpen && "rotate-90")}

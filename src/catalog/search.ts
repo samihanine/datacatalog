@@ -77,7 +77,7 @@ function hitFor(entity: Entity, tokens: string[]): SearchHit | undefined {
   if (hasAll(entity.name, tokens)) {
     return { entity, field: "name", snippet: entity.name, ranges: highlightRanges(entity.name, tokens) };
   }
-  const synonym = [...entity.enSynonyms, ...entity.frSynonyms].find((word) => hasAll(word, tokens));
+  const synonym = [entity.shortName, ...entity.enSynonyms, ...entity.frSynonyms].find((word) => hasAll(word, tokens));
   if (synonym) return { entity, field: "synonym", snippet: synonym, ranges: highlightRanges(synonym, tokens) };
   const description = plainText(entity.description);
   if (hasAll(description, tokens)) {

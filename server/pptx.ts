@@ -8,11 +8,13 @@ import { join } from "node:path";
 import {
   type Block,
   type Box,
+  comparisonsOf,
   DECOR_TYPES,
   type Guide,
   type GuidePage,
   type GuideSection,
   isFilterPicture,
+  LATER,
   linkCards,
   PPTX_DEFAULTS,
   type PptxOptions,
@@ -429,6 +431,124 @@ function versionsSlide(pptx: PptxGenJS, guide: Guide) {
     },
   );
 }
+
+/** The colors of the comparison rules: what exists, what is to come. */
+const NOW = { text: "00803B", fill: "E3F3E8" };
+const SOON = { text: "B45309", fill: "FCEBD3" };
+
+/** What growth is compared with, KPI by KPI: a table as large as the slide, the remarks in cards under it. */
+function comparisonSlides(pptx: PptxGenJS, markdown: string) {
+  const { table: source, notes } = comparisonsOf(markdown);
+  const [head, ...rows] = tableOf(source) ?? [];
+  if (!head) return;
+  const [x, top, bottom, w, pad] = [0.5, 1.05, 7.05, 12.33, 0.06];
+  const share = head.length === 5 ? [2, 2.75, 3.58, 2, 2] : head.map(() => w / head.length);
+  const cards = splitBlocks(notes).blocks.map(blockText);
+  const cardW = (w - 0.2 * (cards.length - 1)) / Math.max(1, cards.length);
+  const cardH = cards.length
+    ? Math.min(1.5, Math.max(...cards.map((card) => heightOf(card, 10, cardW - 0.3))) + 0.24)
+    : 0;
+  const cellOf = (runs: Run[]): Paragraph[] => (runs.some((run) => run.text.trim()) ? [{ runs }] : []);
+  // A row whose first cell is empty continues the family above it: a family is never cut between two slides.
+  const families = rows.reduce<Run[][][][]>((all, row) => {
+    const last = all.at(-1);
+    if (last && !cellOf(row[0] ?? []).length) last.push(row);
+    else all.push([row]);
+    return all;
+  }, []);
+  const rowH = (row: Run[][], size: number, from = 0) =>
+    Math.max(
+      (size * 1.2) / 72,
+      ...row.slice(from).map((cell, c) => heightOf(cellOf(cell), size, (share[c + from] ?? 1) - 2 * pad - 0.08)),
+    ) +
+    2 * pad;
+  const familyH = (family: Run[][][], size: number) =>
+    Math.max(
+      family.reduce((sum, row) => sum + rowH(row, size, 1), 0),
+      heightOf(cellOf(family[0]?.[0] ?? []), size, (share[0] ?? 1) - 2 * pad - 0.1) + 2 * pad,
+    );
+  const total = (list: Run[][][][], size: number) =>
+    rowH(head, size) + list.reduce((sum, family) => sum + familyH(family, size), 0);
+
+  const room = bottom - top - (cardH ? cardH + 0.18 : 0);
+  let size = 13;
+  while (size > 8.5 && total(families, size) > room) size -= 0.25;
+  const slides: Run[][][][][] = [[]];
+  for (const family of families) {
+    const last = slides.at(-1) ?? [];
+    if (last.length && total([...last, family], size) > room) slides.push([family]);
+    else last.push(family);
+  }
+
+  slides.forEach((group, s) => {
+    const slide = pptx.addSlide();
+    header(slide, `Comparison rules${slides.length > 1 ? ` (${s + 1}/${slides.length})` : ""}`);
+    // The rows share the height that is left, so the table fills its slide.
+    const count = group.reduce((sum, family) => sum + family.length, 1);
+    const spare = Math.max(0, Math.min(0.12, (room - total(group, size)) / count));
+    const drawn: PptxGenJS.TableRow[] = [
+      head.map((cell, c) => ({
+        text: runText(cell),
+        options: { bold: true, color: "FFFFFF", fill: { color: BROWN }, align: c > 2 ? "center" : "left" },
+      })),
+    ];
+    const heights = [rowH(head, size) + spare];
+    group.forEach((family, f) => {
+      const tall = familyH(family, size) / family.reduce((sum, row) => sum + rowH(row, size, 1), 0);
+      family.forEach((row, r) => {
+        const cells = row.slice(1).map((cell, c): PptxGenJS.TableCell => {
+          const content = runText(cell);
+          const state = /^[✔✓]/.test(content) ? NOW : LATER.test(content) ? SOON : undefined;
+          return {
+            text: content,
+            options: {
+              bold: c === 0 || Boolean(state),
+              color: state?.text ?? "000000",
+              fill: { color: state?.fill ?? (f % 2 ? "FFFFFF" : "FAF6EE") },
+              align: c > 1 ? "center" : "left",
+            },
+          };
+        });
+        const name: PptxGenJS.TableCell = {
+          text: runText(row[0] ?? []),
+          options: { bold: true, fill: { color: BEIGE }, rowspan: family.length },
+        };
+        drawn.push(r ? cells : [name, ...cells]);
+        heights.push(rowH(row, size, 1) * tall + spare);
+      });
+    });
+    slide.addTable(drawn, {
+      x,
+      y: top,
+      w,
+      colW: share,
+      rowH: heights,
+      fontFace: FONT,
+      fontSize: size,
+      valign: "middle",
+      margin: [pad, pad + 0.04, pad, pad + 0.04],
+      border: { type: "solid", pt: 0.75, color: "D9CBB0" },
+    });
+    if (s < slides.length - 1) return;
+    cards.forEach((card, c) => {
+      const box = { x: x + c * (cardW + 0.2), y: bottom - cardH, w: cardW, h: cardH };
+      rect(slide, box, GREY);
+      rect(slide, { ...box, w: 0.06 }, GOLD);
+      text(
+        slide,
+        card,
+        { x: box.x + 0.2, y: box.y + 0.1, w: cardW - 0.3, h: cardH - 0.2 },
+        { size: 10, min: 7.5, valign: "middle" },
+      );
+    });
+  });
+}
+
+const runText = (runs: Run[]) =>
+  runs
+    .map((run) => run.text)
+    .join("")
+    .trim();
 
 function agendaSlide(pptx: PptxGenJS, parts: string[], current: number) {
   const slide = pptx.addSlide();
@@ -932,13 +1052,18 @@ async function sectionSlide(
   });
 }
 
-/** A section that only holds slicers. */
-const onlySlicers = ({ section, view }: BuiltSection) =>
-  section.visuals.length > 0 &&
-  section.visuals.every(({ url }) => {
+/** A section of filters: named so ("Top page filters – Product"), or one that only holds slicers and their buttons. */
+const onlySlicers = ({ section, view }: BuiltSection) => {
+  if (/^top (page )?filters\b/i.test(section.name)) return true;
+  const types = section.visuals.map(({ url }) => {
     const id = parseLink(url)?.visual;
-    return SLICER_TYPES.has(view?.shot.visuals.find((visual) => visual.id === id)?.type ?? "");
+    return view?.shot.visuals.find((visual) => visual.id === id)?.type ?? "";
   });
+  return (
+    types.some((type) => SLICER_TYPES.has(type)) &&
+    types.every((type) => SLICER_TYPES.has(type) || DECOR_TYPES.has(type))
+  );
+};
 
 /* ------------------------------ The file ------------------------------ */
 
@@ -989,6 +1114,7 @@ export async function guidePptx(
     }
   }
   if (collection && has("faq")) pointsSlides(pptx, "Questions and answers", "What readers often ask", collection.faq);
+  if (collection && has("comparisons")) comparisonSlides(pptx, collection.comparisons);
 
   const zip = await JSZip.loadAsync((await pptx.write({ outputType: "nodebuffer" })) as Buffer);
   await oneParagraphEach(zip);

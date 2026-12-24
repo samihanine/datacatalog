@@ -32,13 +32,25 @@ export interface TableDef {
   parentColumn?: string;
   /** What the rows hold is not the catalog's content (the pictures): no author, no status. */
   plain?: boolean;
+  /** Its identifier in Power BI, read from its url: the last column, after those every table ends with. */
+  idColumn?: string;
 }
 
 export const nameColumn = (table: string) => `${table}_name`;
 export const COLOR_COLUMN = "hexa_color_code";
 
 /** Long markdown texts some elements have besides their business rules, shown as cards in this order. */
-export const TEXT_COLUMNS = ["kpis", "filter_pane", "contacts", "access", "support", "resources", "faq", "versions"];
+export const TEXT_COLUMNS = [
+  "kpis",
+  "filter_pane",
+  "contacts",
+  "access",
+  "support",
+  "resources",
+  "faq",
+  "comparison_rules",
+  "versions",
+];
 
 /** What the frame of a visual says, and its color in the guides (green, brown, red). */
 export const VISUAL_TYPES = ["important", "default", "danger"];
@@ -108,6 +120,7 @@ const BASE_TABLES: TableDef[] = [
       "support",
       "resources",
       "faq",
+      "comparison_rules",
       "versions",
     ],
   },
@@ -115,8 +128,11 @@ const BASE_TABLES: TableDef[] = [
     name: "report",
     scope: "usage",
     level: 1,
+    idColumn: "report_id",
     columns: [
       "report_name",
+      // What the sidebar shows, when the names all start with the same words.
+      "short_name",
       "collection_name",
       "description",
       "business_rules",
@@ -132,6 +148,7 @@ const BASE_TABLES: TableDef[] = [
     scope: "usage",
     level: 2,
     parentColumn: "report_name",
+    idColumn: "page_id",
     columns: ["report_name", "page_name", "description", "business_rules", "url"],
   },
   {
@@ -147,6 +164,7 @@ const BASE_TABLES: TableDef[] = [
     scope: "usage",
     level: 4,
     parentColumn: "section_name",
+    idColumn: "visual_id",
     columns: [
       "report_name",
       "page_name",
@@ -221,7 +239,9 @@ const BASE_TABLES: TableDef[] = [
 
 export const TABLES: TableDef[] = BASE_TABLES.map((table) => ({
   ...table,
-  columns: table.plain ? table.columns : [...table.columns, ...COMMON_COLUMNS],
+  columns: table.plain
+    ? table.columns
+    : [...table.columns, ...COMMON_COLUMNS, ...(table.idColumn ? [table.idColumn] : [])],
 }));
 
 /** Tables that are elements of a hierarchy (everything but the relations and the pictures). */

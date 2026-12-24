@@ -49,6 +49,7 @@ export function guideOf(catalog: Catalog, report: Entity, now = new Date()): Gui
       }),
       resources: text(collection, "resources"),
       faq: text(collection, "faq"),
+      comparisons: text(collection, "comparison_rules"),
       versions: text(collection, "versions"),
     },
     pages: report.children.map((page) => {

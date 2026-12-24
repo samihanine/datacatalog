@@ -1,4 +1,5 @@
 import { FIELD_ROLES } from "@shared/fields";
+import { parseLink } from "@shared/links";
 import ExcelJS from "exceljs";
 import { SAMPLE_DATA } from "./sample-data";
 import {
@@ -245,7 +246,11 @@ const COLUMN_WIDTHS: Record<string, number> = {
   description: 48,
   business_rules: 72,
   ...Object.fromEntries(TEXT_COLUMNS.map((column) => [column, 60])),
+  short_name: 28,
   url: 40,
+  report_id: 38,
+  page_id: 38,
+  visual_id: 38,
   [COLOR_COLUMN]: 18,
   authors: 28,
   status: 16,
@@ -459,6 +464,25 @@ const columnLetter = (index: number) => {
   return letters;
 };
 
+/** The identifier Power BI gives a report, a page or a visual, read in the url. One already there is kept. */
+function fillIds(wb: ExcelJS.Workbook): boolean {
+  let changed = false;
+  for (const { name, idColumn } of TABLES) {
+    const ws = idColumn ? findSheet(wb, name) : undefined;
+    if (!ws || !idColumn) continue;
+    const { headers, rows, numbers } = readSheet(ws);
+    const col = headers.indexOf(idColumn) + 1;
+    if (!col) continue;
+    rows.forEach((row, i) => {
+      const id = !row[idColumn] && parseLink(row.url)?.[name as "report" | "page" | "visual"];
+      if (!id) return;
+      ws.getCell(numbers[i] as number, col).value = id;
+      changed = true;
+    });
+  }
+  return changed;
+}
+
 /**
  * Header in light blue, borders on every cell, level-1 names filled with their color,
  * and a dropdown list on every `*_name` column that points to another sheet.
@@ -466,6 +490,7 @@ const columnLetter = (index: number) => {
  */
 export function formatWorkbook(wb: ExcelJS.Workbook): boolean {
   let changed = repairTableRanges(wb);
+  if (fillIds(wb)) changed = true;
   const data = readCatalogData(wb);
   const colors = colorMaps(data);
 

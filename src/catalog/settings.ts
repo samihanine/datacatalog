@@ -1,4 +1,4 @@
-import { EXPORT_FORMATS, type ExportFormat, PPTX_DEFAULTS, type PptxOptions } from "@shared/guide";
+import { EXPORT_FORMATS, type ExportFormat, PPTX_DEFAULTS, type PptxOptions, type PptxSlide } from "@shared/guide";
 import { useSyncExternalStore } from "react";
 
 export interface Settings {
@@ -59,3 +59,9 @@ export function useSettings() {
     () => current,
   );
 }
+
+/** Adds a slide to the PowerPoint guides, or leaves it out. */
+export const showSlide = (id: PptxSlide, on: boolean) => {
+  const without = current.pptx.without.filter((other) => other !== id);
+  updateSettings({ pptx: { ...current.pptx, without: on ? without : [...without, id] } });
+};

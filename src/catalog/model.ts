@@ -47,6 +47,8 @@ export interface Entity {
   scope: ScopeId;
   level: Level;
   name: string;
+  /** Reports: the name the sidebar shows, when they have one. */
+  shortName: string;
   /** One or two short sentences. */
   description: string;
   /** Markdown. */
@@ -206,6 +208,7 @@ export function buildCatalog(data: CatalogData): Catalog {
           scope: scope.id,
           level,
           name,
+          shortName: (table === "report" && row.short_name?.trim()) || "",
           description: row.description ?? "",
           businessRules: row.business_rules ?? "",
           texts: Object.fromEntries(TEXT_COLUMNS.flatMap((column) => (row[column] ? [[column, row[column]]] : []))),

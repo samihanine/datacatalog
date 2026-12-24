@@ -334,6 +334,19 @@ const collections: Row[] = [
       "### Can I export a table?",
       "Yes, from the menu of the visual, up to 150,000 rows.",
     ),
+    comparison_rules: md(
+      "| Family | KPI | Comment | Week to week | Date to date |",
+      "| --- | --- | --- | --- | --- |",
+      "| Curve of last year | Months | On the graphs, by month | – | ✔ Month to month |",
+      "| | Weeks | On the graphs, by week | ✔ Week to week | – |",
+      "| | Days | On the graphs, by day | ✔ By default | To be added |",
+      "| Growth of the cards | Month to date | From the first day of the month | – | ✔ |",
+      "| | Week to date | From Monday, the same number of days | ✔ | – |",
+      "### In short",
+      "**Months** are compared date to date, **weeks** and **days** with the same weekday.",
+      "### Reminder",
+      "New stores are left out of every comparison.",
+    ),
     versions: md(
       "| Version | Date | Comment |",
       "| --- | --- | --- |",
@@ -346,6 +359,7 @@ const collections: Row[] = [
 const reports: Row[] = [
   {
     report_name: "Sales Performance",
+    short_name: "Sales",
     description: "Weekly view of pipeline, orders and win rate.",
     business_rules: md(
       "## Audience",

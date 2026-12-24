@@ -1,6 +1,6 @@
 import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
-import { saveImage } from "./edit";
+import { saveImage, updateEntity } from "./edit";
 import {
   analyzeWorkbook,
   createWorkbook,
@@ -11,9 +11,9 @@ import {
   setupWorkbook,
   validations,
 } from "./excel";
-import { buildCatalog } from "./model";
+import { buildCatalog, type Entity } from "./model";
 import { SAMPLE_DATA } from "./sample-data";
-import { TABLES } from "./schema";
+import { TABLE_BY_NAME, TABLES } from "./schema";
 
 const roundTrip = async (wb: ExcelJS.Workbook) => loadWorkbook(await saveWorkbook(wb));
 
@@ -238,5 +238,29 @@ describe("excel workbook", () => {
     const data = readCatalogData(await roundTrip(wb));
     expect(data.image).toHaveLength(3);
     expect(buildCatalog(data).images.get("filters-1.png")).toBe(`data:image/png;base64,${base64}`);
+  });
+});
+
+describe("Power BI ids", () => {
+  const reportId = "00000000-0000-4000-8000-000000000001";
+  it("are the last column, read from the url when empty", () => {
+    const wb = createWorkbook({ sampleData: true });
+    const { report, page, visual } = readCatalogData(wb);
+    expect(report[0]?.report_id).toBe(reportId);
+    expect(page.every((row) => !row.url || row.page_id)).toBe(true);
+    expect(visual[0]?.url?.endsWith(`visual=${visual[0].visual_id}`)).toBe(true);
+    for (const table of ["report", "page", "visual"] as const)
+      expect(TABLE_BY_NAME[table].columns.at(-1)).toBe(`${table}_id`);
+  });
+  it("follow a new url, and nothing else", () => {
+    const wb = createWorkbook({ sampleData: true });
+    const other = "00000000-0000-4000-8000-0000000000ff";
+    const find = () => buildCatalog(readCatalogData(wb)).roots.usage[0] as Entity;
+    updateEntity(wb, find(), { report_name: find().name, short_name: "Short" });
+    formatWorkbook(wb);
+    expect([find().shortName, find().row.report_id]).toEqual(["Short", reportId]);
+    updateEntity(wb, find(), { report_name: find().name, url: `https://app.powerbi.com/groups/me/reports/${other}` });
+    formatWorkbook(wb);
+    expect(find().row.report_id).toBe(other);
   });
 });

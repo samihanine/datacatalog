@@ -71,11 +71,14 @@ the names of its parents. `term`, `column` and `measure` also have `fr_synonyms`
   finite list of values). Each has its color and icon, and the glossary filters on them.
 
 - A **collection** holds what several reports share, written once and used by each of their guides: `contacts`,
-  `access`, `support`, `resources`, `faq`, `versions` (Markdown). A report belongs to one with `collection_name`.
+  `access`, `support`, `resources`, `faq`, `comparison_rules`, `versions` (Markdown). A report belongs to one with `collection_name`.
   In `contacts`, a line `**Name** – role` is a person, and a picture on the line before (`![](images/name.png)`) theirs;
   someone alone under their `## Title` is set apart. `resources` are links other than the reports of the collection,
   which the guides list by themselves.
-- A **report** also has `kpis`, `filter_pane` (Markdown) and `filters` (see below).
+  `comparison_rules` is a table, `Family | KPI | Comment | Week to week | Date to date`: what growth is compared with. A
+  cell that starts with `✔` is drawn in green, `To be added` in orange, and an empty first cell continues the family above.
+- A **report** also has `kpis`, `filter_pane` (Markdown), `filters` (see below) and an optional `short_name`, which the sidebar
+  shows instead of its name. It is edited in the **Details** tab.
 - A **section** is one slide of the guide. A **visual** is one number and one frame on that slide. Its `url` holds one
   address: two visuals are two rows. Its `type` is the color of the frame: `important` (green), `default` (brown) or
   `danger` (red).
@@ -88,6 +91,9 @@ In the Markdown columns, one `### Title` makes one block of the guide: a card, a
 (urls separated by commas), `reliability` (`high`, `medium`, `low`; `medium` by default) and `flag` (where the content
 comes from: `manual` by default, or `ai_generated`). The last two are dropdowns too. They are shown and edited on the
 **Details** tab of each element.
+
+A `report`, a `page` and a `visual` have one more, the last: `report_id`, `page_id`, `visual_id`, their identifier in Power
+BI. The app fills it from the `url` when it is empty.
 
 **Relations.** The `relation` sheet links two elements, even from different hierarchies: `from_type`, `from_path`,
 `to_type`, `to_path` (the type is the sheet name, `term`, `section`…, and the path lists the names from level 1,
@@ -164,7 +170,8 @@ The gear in the header opens **Settings**, in tabs:
 - **Exports**: the whole catalog as one HTML file (choose its reports, domains and datasets, all ticked at first), and the
   files a report's "User guide" button offers (PowerPoint with pictures, PowerPoint with live Power BI, web page, web page
   like the app, or none).
-- **PowerPoint export**: the slides to leave out (filters pane, on-page filters, agenda…) and the color of the numbers.
+- **PowerPoint export**: the slides to leave out (filters pane, top page filters, agenda…) and the color of the numbers. The
+  two about filters are in the "User guide" window too.
 - **Images**: the pictures kept in the Excel file.
 - **AI prompt**: the instructions to give an AI with the Excel file: what each sheet holds, what is shown in the guides,
   how to write each cell. The sheets and columns come from `src/catalog/schema.ts`.
@@ -205,7 +212,7 @@ filters, and draws a visual again at the size it has instead of shrinking it.
 **Pictures show the figures you can see to every reader of the file.** Fill the report's `filters` to choose the scope.
 
 A guide has, in this order: cover, links to the reports of the collection, contacts, versions, agenda, pages, key points (collection, then report),
-KPIs, Filters pane, one slide per section (the numbered legend on the left, the view on the right), FAQ. A slide
+KPIs, Filters pane, one slide per section (the numbered legend on the left, the view on the right), FAQ, comparison rules. A slide
 with nothing to say is left out. Its look is in `server/pptx.ts` and `assets/template/` (its icons are Lucide's, ISC).
 
 ## 5. Repo structure

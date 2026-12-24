@@ -78,6 +78,8 @@ Every sheet but \`image\` ends with ${list(COMMON_COLUMNS)}.
 | section | Section | One slide: its name, its legend on the left, the picture on the right |
 | visual \`description\`, \`business_rules\` | Visual | The text beside its number in the legend: keep it very short |
 | collection \`contacts\`, \`access\`, \`support\`, \`resources\`, \`versions\`, \`faq\` | Cards | Contacts, versions, resources and questions slides |
+| collection \`comparison_rules\` | Card | Last slide, after the questions |
+| report \`short_name\` | Sidebar, instead of the name | Not written |
 | term, column, measure | Glossary, dictionary | Only the ones linked to the report, in the web page |
 | \`authors\`, \`status\`, \`comment\`, \`links\`, \`reliability\`, \`flag\` | Details | Never: working notes go in \`comment\` |
 
@@ -92,7 +94,7 @@ Every sheet but \`image\` ends with ${list(COMMON_COLUMNS)}.
 
 # Format of the cells
 
-- Long texts (\`business_rules\`, \`kpis\`, \`filter_pane\`, \`contacts\`, \`access\`, \`support\`, \`resources\`, \`faq\`, \`versions\`, and a visual's \`description\`) are Markdown with real line breaks in the cell: \`### Title\`, **bold**, _italic_, \`- \` lists. No HTML, no \`#\` title. 32,767 characters at most in a cell.
+- Long texts (\`business_rules\`, \`kpis\`, \`filter_pane\`, \`contacts\`, \`access\`, \`support\`, \`resources\`, \`faq\`, \`comparison_rules\`, \`versions\`, and a visual's \`description\`) are Markdown with real line breaks in the cell: \`### Title\`, **bold**, _italic_, \`- \` lists. No HTML, no \`#\` title. 32,767 characters at most in a cell.
 - One \`### Title\` starts one block. Example of \`business_rules\`:
 
 \`\`\`
@@ -108,6 +110,8 @@ Updated every day at 7:00 AM.
 - \`kpis\`: one \`### Family\` per block, then its KPIs as a list. \`faq\`: one \`### Question?\` per block, then the answer.
 - \`contacts\`: \`## Role\`, then one person per line: \`**First LAST** – Region\`. \`access\`, \`support\`: one \`### Title\` per card.
 - \`resources\`: useful pages other than the reports of the collection (the guides link to those by themselves); \`### Title\`, one sentence, then \`[Open](https://…)\`. \`versions\`: a Markdown table \`Version | Date | Comment\`.
+- \`comparison_rules\`: a Markdown table \`Family | KPI | Comment | Week to week | Date to date\`: what growth is compared with. The last two start with \`✔\` when it exists, say \`To be added\` when it is planned, \`–\` otherwise. An empty first cell continues the family of the row above. Remarks follow the table, one \`### Title\` each.
+- \`report_id\`, \`page_id\`, \`visual_id\`: the identifier in Power BI. The app reads it in \`url\`: leave it empty.
 - \`filter_pane\`: one \`### Filter\` per block. A comment such as \`<!-- zone 1 important: 0.1, 0.2, 0.3, 0.05 -->\` frames a place of a picture (picture number, type, then x, y, width, height as fractions of the picture): keep these comments as they are.
 - \`![text](images/name.png)\` shows a picture of the \`image\` sheet: keep these lines as they are.
 - \`url\`: one address, the one Power BI gives. Never two in a cell: two visuals are two rows.
