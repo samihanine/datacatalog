@@ -4,7 +4,9 @@
  */
 import {
   type Guide,
+  type GuideCollection,
   type GuideTerm,
+  linkCards,
   picturesOf,
   splitBlocks,
   TYPE_COLORS,
@@ -12,7 +14,7 @@ import {
   withoutPictures,
   zonesOf,
 } from "@shared/guide";
-import { linkUrl } from "@shared/links";
+import { linkUrl, parseLink } from "@shared/links";
 import { Marked } from "marked";
 import { type BuiltSection, filterPictures, localPicture } from "./pptx";
 import { cutOut } from "./sections";
@@ -77,6 +79,15 @@ function cards(text: string) {
   );
   return `${head}<div class="cards">${items.join("")}</div>`;
 }
+
+/** The links to the reports of the collection, then its other ones. */
+const linksHtml = (collection: GuideCollection) => {
+  const items = linkCards(collection).map(
+    ({ title, body, url }) =>
+      `<div class="card"><h3>${escapeHtml(title)}</h3>${md(body)}${powerBi(url, parseLink(url) ? "Open the report" : "Open")}</div>`,
+  );
+  return items.length ? `<div class="cards">${items.join("")}</div>` : "";
+};
 
 const pngUrl = (png: Uint8Array) => `data:image/png;base64,${Buffer.from(png).toString("base64")}`;
 
@@ -155,7 +166,7 @@ export async function guideHtml(guide: Guide, sections: BuiltSection[]): Promise
         card("contacts", "Contacts", cards(collection.contacts)),
         card("access", "Get access", cards(collection.access)),
         card("support", "Support", cards(collection.support)),
-        card("resources", "Resources", cards(collection.resources)),
+        card("reports", "Reports", linksHtml(collection)),
         card("faq", "FAQ", cards(collection.faq)),
         card("versions", "Versions", md(collection.versions)),
       ]

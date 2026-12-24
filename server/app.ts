@@ -3,11 +3,11 @@
  * Power BI reports, write the guides. It only answers this computer, and only pages it served.
  */
 import { join, normalize } from "node:path";
-import type { ExportFormat, Guide, PptxOptions } from "@shared/guide";
+import type { ExportFormat, Guide, PptxOptions, ReportEmbed } from "@shared/guide";
 import type { Found } from "@shared/import";
 import { parseDatasetLink, parseLink } from "@shared/links";
 import { authStatus, SignInRequired, signIn, signOut } from "./auth";
-import { reportStructure } from "./capture";
+import { embedUrl, engine, reportStructure } from "./capture";
 import { buildSections, exportGuide, refreshGuide } from "./guide";
 import { reportInfo } from "./live";
 import { readDataset } from "./model";
@@ -94,6 +94,18 @@ async function api(request: Request, path: string): Promise<Response> {
       const link = parseLink(url);
       if (!link) throw new Error("The report has no Power BI address.");
       return Response.json({ link, pages: await reportStructure({ ...link, page: undefined, visual: undefined }) });
+    }
+    case "GET /api/powerbi.js":
+      return new Response(await engine.library(), {
+        headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-cache" },
+      });
+    case "POST /api/embed": {
+      // The report page embeds the report itself: the one place where the browser is given the token of the user.
+      const { url } = (await request.json()) as { url?: string };
+      const link = parseLink(url);
+      if (!link) throw new Error("The report has no Power BI address.");
+      const embed = { id: link.report, embedUrl: embedUrl(link), token: await engine.token() };
+      return Response.json(embed satisfies ReportEmbed, { headers: { "Cache-Control": "no-store" } });
     }
     case "POST /api/import": {
       const { url } = (await request.json()) as { url?: string };

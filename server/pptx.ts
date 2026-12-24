@@ -13,6 +13,7 @@ import {
   type GuidePage,
   type GuideSection,
   isFilterPicture,
+  linkCards,
   PPTX_DEFAULTS,
   type PptxOptions,
   type PptxSlide,
@@ -29,8 +30,19 @@ import JSZip from "jszip";
 import PptxGenJS from "pptxgenjs";
 import type { ShotVisual } from "./capture";
 import { type LiveReport, type LiveSettings, liveName, liveVisual, withLive } from "./live";
+import { type Person, peopleOf } from "./people";
 import { cutOut, type SectionView } from "./sections";
-import { fitSize, heightOf, PARAGRAPH_GAP, type Paragraph, paragraphs, pictureOf, type Run, tableOf } from "./text";
+import {
+  fitSize,
+  heightOf,
+  PARAGRAPH_GAP,
+  type Paragraph,
+  paragraphs,
+  pictureOf,
+  type Run,
+  tableOf,
+  widthOf,
+} from "./text";
 
 type Slide = PptxGenJS.Slide;
 
@@ -38,8 +50,18 @@ const W = 13.333;
 const H = 7.5;
 const FONT = "Futura Bk BT";
 const GOLD = "B39251";
-const DARK_GOLD = "A07C3B";
-const BEIGE = "F2E8DA";
+const BROWN = "A57C37";
+const BEIGE = "F2E6D3";
+const GREY = "F2F2F2";
+/** A new one each time: pptxgenjs rewrites the values it is given. */
+const shadow = (): PptxGenJS.ShadowProps => ({
+  type: "outer",
+  color: "000000",
+  opacity: 0.3,
+  blur: 5,
+  offset: 2,
+  angle: 45,
+});
 /** Sizes of the pictures of assets/template, in pixels. */
 const PHOTOS = {
   cover: { w: 550, h: 655 },
@@ -50,8 +72,8 @@ const PHOTOS = {
 const ASSETS = join(import.meta.dir, "..", "assets", "template");
 
 /** The panel of the legend and the place of the view, on every section's slide. */
-const PANEL: Box = { x: 0.25, y: 1.3, w: 3.5, h: 5.85 };
-export const VIEW: Box = { x: 3.95, y: 1.38, w: 9, h: 5.7 };
+const PANEL: Box = { x: 0.25, y: 1, w: 3.95, h: 6.25 };
+export const VIEW: Box = { x: 4.45, y: 1.25, w: 8.6, h: 5.8 };
 /** Under this share of its real size, a view is hard to read. */
 const MIN_SCALE = 0.6;
 /** Splitting a section is worth it when its height alone costs this much of the size its width allows. */
@@ -82,6 +104,8 @@ interface TextStyle {
   italic?: boolean;
   align?: "left" | "center" | "right";
   valign?: "top" | "middle" | "bottom";
+  /** Height of a line, 1 being the font's own. */
+  leading?: number;
 }
 
 /* ------------------------------ Elements ------------------------------ */
@@ -93,9 +117,9 @@ const runsOf = (texts: Paragraph[], style: TextStyle, size: number): PptxGenJS.T
       options: {
         bold: style.bold || run.bold,
         italic: style.italic || run.italic,
-        ...(run.url ? { hyperlink: { url: run.url }, color: DARK_GOLD } : {}),
+        ...(run.url ? { hyperlink: { url: run.url }, color: BROWN } : {}),
         ...(i === 0 && bullet !== undefined
-          ? { bullet: { characterCode: "25AA", indent: size }, indentLevel: bullet }
+          ? { bullet: { characterCode: "2022", indent: size }, indentLevel: bullet }
           : {}),
         paraSpaceAfter: p < texts.length - 1 ? size * PARAGRAPH_GAP : 0,
         breakLine: i === runs.length - 1 && p < texts.length - 1,
@@ -107,7 +131,7 @@ const runsOf = (texts: Paragraph[], style: TextStyle, size: number): PptxGenJS.T
 function text(slide: Slide, content: string | Paragraph[], box: Box, style: TextStyle) {
   const texts = typeof content === "string" ? [{ runs: [{ text: content }] }] : content;
   if (!texts.length) return true;
-  const { size, fits } = fitSize(texts, box.w, box.h, style.size, style.min ?? style.size * 0.55);
+  const { size, fits } = fitSize(texts, box.w, box.h, style.size, style.min ?? style.size * 0.55, style.leading);
   slide.addText(runsOf(texts, style, size), {
     ...box,
     fontFace: FONT,
@@ -116,6 +140,7 @@ function text(slide: Slide, content: string | Paragraph[], box: Box, style: Text
     align: style.align ?? "left",
     valign: style.valign ?? "top",
     margin: 0,
+    ...(style.leading && { lineSpacingMultiple: style.leading }),
   });
   return fits;
 }
@@ -140,35 +165,44 @@ const logo = (slide: Slide, box: Box) => {
   slide.addImage({ path: join(ASSETS, "logo.png"), ...inside(box, PHOTOS.logo) });
 };
 
+/** The generic drawings of the slides: Lucide's (ISC licence), as pictures. */
+const icon = (slide: Slide, name: string, x: number, y: number, size: number) =>
+  slide.addImage({ path: join(ASSETS, "icons", `${name}.png`), x, y, w: size, h: size });
+
 const pngSize = (data: Uint8Array) => {
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
   return { w: view.getUint32(16), h: view.getUint32(20) };
 };
 
 /** The header of every slide but the cover, the agendas and the end. */
-function header(slide: Slide, title: string, bold = false) {
-  logo(slide, { x: 0.6, y: 0.42, w: 1.1, h: 0.42 });
-  text(slide, title, { x: 2, y: 0.3, w: 10.73, h: 0.66 }, { size: 24, bold, align: "right", valign: "middle" });
-  line(slide, 0.6, 1.1, 12.13);
+function header(slide: Slide, title: string) {
+  logo(slide, { x: 0.36, y: 0.43, w: 0.88, h: 0.4 });
+  text(slide, title, { x: 3, y: 0.28, w: 10.03, h: 0.5 }, { size: 18, bold: true, align: "right", valign: "middle" });
+  line(slide, 1.77, 0.82, 11.26);
   slide.slideNumber = {
-    x: 12.2,
-    y: 7.15,
-    w: 0.75,
+    x: 12.43,
+    y: 7.13,
+    w: 0.6,
     h: 0.25,
     fontFace: FONT,
     fontSize: 9,
-    color: "595959",
+    color: "7F7F7F",
     align: "right",
   };
 }
 
 const chunks = <T>(items: T[], size: number): T[][] =>
   items.length ? [items.slice(0, size), ...chunks(items.slice(size), size)] : [];
-const two = (n: number) => String(n).padStart(2, "0");
+/** Rows as even as possible: seven are four and three, never one alone. */
+const evenly = <T>(items: T[], most: number) => chunks(items, Math.ceil(items.length / Math.ceil(items.length / most)));
 const blockText = ({ title, body }: Block): Paragraph[] => [
   ...(title ? [{ runs: boldRuns(title) }] : []),
   ...paragraphs(body),
 ];
+const plain = (title: string) =>
+  boldRuns(title)
+    .map((run) => run.text)
+    .join("");
 const boldRuns = (title: string): Run[] =>
   (paragraphs(title)[0]?.runs ?? [{ text: title }]).map((run) => ({ ...run, bold: true }));
 
@@ -176,63 +210,84 @@ const boldRuns = (title: string): Run[] =>
 
 function coverSlide(pptx: PptxGenJS, guide: Guide) {
   const slide = pptx.addSlide();
-  photo(slide, "cover.jpg", PHOTOS.cover, { x: 0, y: 0, w: 6.2, h: H });
-  logo(slide, { x: 7, y: 1, w: 1.6, h: 0.6 });
-  text(slide, guide.report.name, { x: 7, y: 2.4, w: 5.7, h: 1.9 }, { size: 30, valign: "bottom" });
-  line(slide, 7, 4.5, 5.7, 2);
-  const subtitle = guide.collection ? `User Guide – ${guide.collection.name}` : "User Guide";
-  text(slide, subtitle, { x: 7, y: 4.7, w: 5.7, h: 1 }, { size: 16, color: "595959", italic: true });
-  text(slide, guide.date, { x: 7, y: 6.5, w: 5.7, h: 0.4 }, { size: 12, color: GOLD });
+  photo(slide, "cover.jpg", PHOTOS.cover, { x: 0, y: 0, w: 6.3, h: H });
+  logo(slide, { x: 6.62, y: 4.72, w: 1.9, h: 0.72 });
+  line(slide, 6.67, 5.65, 6.13);
+  const box = { x: 6.67, w: 6.13 };
+  const right = { align: "right", valign: "middle" } as const;
+  text(slide, `${guide.report.name} - User Guide`, { ...box, y: 5.86, h: 0.42 }, { size: 20, bold: true, ...right });
+  if (guide.collection)
+    text(slide, guide.collection.name, { ...box, y: 6.28, h: 0.32 }, { size: 16, italic: true, ...right });
+  text(slide, guide.date, { ...box, y: guide.collection ? 6.6 : 6.28, h: 0.26 }, { size: 12, ...right });
 }
 
-function linksSlides(pptx: PptxGenJS, guide: Guide) {
-  const about = [
-    ...paragraphs(`This is the User Guide dedicated to **${guide.report.name}**.`),
-    ...paragraphs(guide.report.description),
-    ...paragraphs("*Learn how to navigate the report and unlock its full potential with this tutorial*"),
-  ];
-  const cards = splitBlocks(guide.collection?.resources ?? "").blocks;
-  const groups = chunks(cards, 3);
-  for (const group of groups.length ? groups : [[]]) {
+/** The links to every report of the collection: the same slide in each of their guides. */
+function linksSlides(pptx: PptxGenJS, { collection }: Guide) {
+  if (!collection) return;
+  const cards = linkCards(collection).map((card) => ({ ...card, text: paragraphs(card.body) }));
+  if (!cards.length) return;
+  const centered = { align: "center", valign: "middle" } as const;
+  for (const group of evenly(cards, 8)) {
     const slide = pptx.addSlide();
-    header(slide, `${guide.collection?.name ?? guide.report.name} User Guides overview`);
-    text(slide, about, { x: 2.5, y: 1.5, w: 8.3, h: 2.2 }, { size: 20, align: "center", valign: "middle" });
-    if (!group.length) continue;
-    rect(slide, { x: 0, y: 3.95, w: W, h: 3.55 }, "F6F0E4");
+    header(slide, `${collection.name} reports`);
+    const rows = evenly(group, 4);
+    // With two rows of cards, the band starts higher.
+    const band = rows.length > 1 ? 2.35 : 3.5;
+    const box = { x: 2.2, w: 8.93 };
     text(
       slide,
-      `For more information on ${guide.collection?.name}:`,
-      { x: 1, y: 4.05, w: 11.33, h: 0.5 },
-      { size: 18, align: "center", valign: "middle" },
+      `Links to the ${collection.name} reports`,
+      { ...box, y: band - 1.36, h: 0.45 },
+      { size: 16, ...centered },
     );
-    const gap = 0.6;
-    const w = group.length > 2 ? 3.5 : 4.45;
-    const left = (W - group.length * w - (group.length - 1) * gap) / 2;
-    group.forEach((card, i) => {
-      const x = left + i * (w + gap);
-      rect(slide, { x, y: 4.7, w, h: 2.4 }, "FFFFFF", { color: GOLD, width: 1.5 });
-      rect(slide, { x, y: 4.7, w, h: 0.1 }, GOLD);
-      // The link of the card goes at its foot, apart from its text.
-      const link = /\[([^\]]+)\]\((https?:[^)\s]+)\)/.exec(card.body);
-      const body = link ? card.body.replace(link[0], "").trim() : card.body;
-      const inside = { x: x + 0.22, w: w - 0.44 };
-      text(slide, blockText({ title: card.title, body }), { ...inside, y: 4.9, h: 1.5 }, { size: 12 });
-      if (link?.[1] && link[2])
-        slide.addText([{ text: link[1], options: { hyperlink: { url: link[2] } } }], {
-          ...inside,
-          y: 6.5,
-          h: 0.45,
+    text(
+      slide,
+      "Click a report to open it in Power BI",
+      { ...box, y: band - 0.9, h: 0.4 },
+      { size: 16, italic: true, ...centered },
+    );
+    line(slide, 3.11, band - 0.36, 7.12, 1.5);
+    rect(slide, { x: 0, y: band, w: W, h: H - band }, "F7F1E5");
+    icon(slide, "guide", 0.38, band - 1.32, 1.3);
+    const [w, h] = [2.55, 2.25];
+    const gap = rows.some((row) => row.length > 3) ? 0.5 : 1.1;
+    const space = (H - band - rows.length * h) / (rows.length + 1);
+    // One size for the texts of the slide.
+    const inner = { w: w - 0.24, h: 1.1 };
+    const size = Math.min(...group.map((card) => fitSize(card.text, inner.w, inner.h, 11, 8).size));
+    rows.forEach((row, r) => {
+      const y = band + space + r * (h + space);
+      const left = (W - row.length * w - (row.length - 1) * gap) / 2;
+      row.forEach((card, i) => {
+        const x = left + i * (w + gap);
+        rect(slide, { x, y, w, h: 0.5 }, "E4CDAA");
+        rect(slide, { x, y, w, h }, undefined, { color: BROWN, width: 1.5 });
+        text(slide, card.title, { x: x + 0.08, y, w: w - 0.16, h: 0.5 }, { size: 11, ...centered });
+        text(slide, card.text, { x: x + 0.12, y: y + 0.6, ...inner }, { size, min: size, italic: true });
+        if (!card.url) return;
+        icon(slide, "open", x - 0.4, y + 0.95, 0.34);
+        const options = { hyperlink: { url: card.url }, underline: { style: "sng" as const } };
+        slide.addText([{ text: parseLink(card.url) ? "Open the report" : "Click here", options }], {
+          x,
+          y: y + 1.78,
+          w,
+          h: 0.38,
           fontFace: FONT,
-          fontSize: 11,
-          color: DARK_GOLD,
-          valign: "middle",
+          fontSize: 14,
+          color: BROWN,
           margin: 0,
+          ...centered,
         });
+      });
     });
   }
 }
 
-function contactSlides(pptx: PptxGenJS, guide: Guide) {
+/** What a card of the contacts slide is about, for its drawing. */
+const contactIcon = (title: string) =>
+  /access|accès/i.test(title) ? "access" : /incident|problem|bug|issue|error/i.test(title) ? "incident" : "question";
+
+async function contactSlides(pptx: PptxGenJS, guide: Guide) {
   if (!guide.collection) return;
   const { contacts, access, support } = guide.collection;
   const cards = [
@@ -240,27 +295,95 @@ function contactSlides(pptx: PptxGenJS, guide: Guide) {
     ...splitBlocks(support).blocks,
   ];
   if (!contacts.trim() && !cards.length) return;
-  const groups = chunks(cards, 4);
+  const { heading, blocks } = splitBlocks(contacts);
+  const teams = blocks.map(({ title, body }) => ({
+    title: title || heading || "Contacts",
+    body,
+    people: peopleOf(body),
+  }));
+  // Someone alone, the head of everyone, comes last and with their picture.
+  const alone = teams.filter(({ people }) => people?.length === 1);
+  const many = teams.filter((team) => !alone.includes(team));
+  const groups = evenly(cards, 4);
   for (const group of groups.length ? groups : [[]]) {
     const slide = pptx.addSlide();
-    header(slide, "Your key contact", true);
-    const people = splitBlocks(contacts);
-    text(
-      slide,
-      people.heading ?? "Contacts",
-      { x: 0.6, y: 1.5, w: 4.6, h: 0.5 },
-      { size: 16, bold: true, align: "center", valign: "middle" },
+    header(slide, "Your key contact");
+    const column = { x: 0.53, w: 3.86 };
+    const title = { size: 14, bold: true, align: "center", valign: "middle" } as const;
+    const ALONE = 1.55;
+    const bottom = 6.75 - alone.length * ALONE;
+    stack(many, { ...column, y: 1.3, h: bottom - 1.3 }, 0.12).forEach(
+      ({ item: { title: name, body, people }, box }) => {
+        text(slide, name, { ...column, y: box.y, h: 0.4 }, title);
+        const frame = { ...column, y: box.y + 0.45, h: box.h - 0.45 };
+        rect(slide, frame, "FFFFFF", { color: "D9D9D9", width: 1 });
+        const inner = { x: frame.x + 0.1, y: frame.y + 0.08, w: frame.w - 0.2, h: frame.h - 0.16 };
+        if (!people) {
+          text(slide, paragraphs(withoutPictures(body)), inner, { size: 13 });
+          return;
+        }
+        const rows = Math.ceil(people.length / 2);
+        const [w, h] = [inner.w / 2, inner.h / rows];
+        people.forEach((person, i) => {
+          const place = { x: inner.x + (i % 2) * w, y: inner.y + Math.floor(i / 2) * h, w, h };
+          personText(slide, person, place, 13);
+        });
+      },
     );
-    rect(slide, { x: 0.6, y: 2.05, w: 4.6, h: 4.9 }, "FFFFFF", { color: "D0D0D0", width: 1 });
-    text(slide, people.blocks.flatMap(blockText), { x: 0.8, y: 2.2, w: 4.2, h: 4.6 }, { size: 13 });
-    rect(slide, { x: 5.5, y: 1.5, w: 7.23, h: 5.5 }, "FFFFFF", { color: "E3D0AE", width: 1.5, dashType: "dash" });
-    text(slide, "Who to contact?", { x: 5.7, y: 1.55, w: 6.8, h: 0.5 }, { size: 18, bold: true, valign: "middle" });
-    stack(group, { x: 5.7, y: 2.15, w: 6.83, h: 4.7 }, 0.2, 1.45).forEach(({ item, box }) => {
-      rect(slide, box, BEIGE);
-      text(slide, blockText(item), { x: box.x + 0.2, y: box.y + 0.1, w: box.w - 0.4, h: box.h - 0.2 }, { size: 12 });
+    for (const [i, { title: name, people }] of alone.entries()) {
+      const [person] = people ?? [];
+      if (!person) continue;
+      const y = bottom + 0.1 + i * ALONE;
+      const photoData = person.photo && (await localPicture(guide, person.photo));
+      text(slide, name, { ...column, y, h: 0.34 }, title);
+      if (photoData)
+        slide.addImage({
+          data: dataUrl(photoData),
+          x: column.x + column.w / 2 - 0.31,
+          y: y + 0.38,
+          w: 0.62,
+          h: 0.62,
+          rounding: true,
+        });
+      personText(slide, person, { ...column, y: y + (photoData ? 1.02 : 0.36), h: 0.46 }, 12);
+    }
+    rect(slide, { x: 4.62, y: 1.36, w: 8.26, h: 5.36 }, "FFFFFF", { color: "DCC79F", width: 1, dashType: "dash" });
+    text(slide, "Who to contact?", { x: 4.78, y: 1.42, w: 7.8, h: 0.4 }, { size: 16, bold: true, valign: "middle" });
+    stack(group, { x: 4.84, y: 1.92, w: 7.82, h: 4.62 }, 0.24, 1.38).forEach(({ item, box }) => {
+      slide.addShape("roundRect", {
+        ...box,
+        fill: { color: "F2E9DA" },
+        line: { type: "none" },
+        rectRadius: 0.16,
+        shadow: shadow(),
+      });
+      icon(slide, contactIcon(item.title), box.x + 0.2, box.y + 0.09, 0.36);
+      text(
+        slide,
+        item.title,
+        { x: box.x + 0.68, y: box.y + 0.08, w: box.w - 0.85, h: 0.38 },
+        { size: 14, bold: true, valign: "middle" },
+      );
+      text(
+        slide,
+        paragraphs(item.body).map(({ runs }) => ({ runs })),
+        { x: box.x + 0.2, y: box.y + 0.52, w: box.w - 0.4, h: box.h - 0.6 },
+        { size: 12, leading: 1.2 },
+      );
     });
   }
 }
+
+const personText = (slide: Slide, { name, role }: Person, box: Box, size: number) =>
+  text(
+    slide,
+    [
+      { runs: [{ text: name, bold: true }] },
+      ...role.map(({ runs }) => ({ runs: runs.map((run) => ({ ...run, italic: true })) })),
+    ],
+    box,
+    { size, align: "center", valign: "middle" },
+  );
 
 /** Items one under the other, of equal heights (`most` at most). */
 function stack<T>(items: T[], box: Box, gap: number, most = box.h) {
@@ -273,23 +396,24 @@ function versionsSlide(pptx: PptxGenJS, guide: Guide) {
   if (!table) return;
   const slide = pptx.addSlide();
   header(slide, "User guides version");
+  const w = 11.73;
   const columns = table[0]?.length ?? 1;
-  const widths = columns === 3 ? [1.6, 2.4, 8.13] : Array.from({ length: columns }, () => 12.13 / columns);
+  const widths = columns === 3 ? [1.2, 2.2, 8.33] : Array.from({ length: columns }, () => w / columns);
   slide.addTable(
     table.map((row, r) =>
-      row.map((runs) => ({
+      row.map((runs, c) => ({
         text: runs.map((run) => run.text).join(""),
         options: {
-          bold: r === 0,
+          bold: r === 0 || c === 0,
           color: r === 0 ? "FFFFFF" : "000000",
-          fill: { color: r === 0 ? "A57C37" : r % 2 ? "E2D7CB" : "F0EBE5" },
+          fill: { color: r === 0 ? BROWN : r % 2 ? "E1D7D0" : "F0ECE8" },
         },
       })),
     ),
     {
-      x: 0.6,
-      y: 1.6,
-      w: 12.13,
+      x: 0.8,
+      y: 1.72,
+      w,
       colW: widths,
       fontFace: FONT,
       fontSize: 12,
@@ -297,50 +421,89 @@ function versionsSlide(pptx: PptxGenJS, guide: Guide) {
       margin: 0.08,
       autoPage: true,
       autoPageRepeatHeader: true,
-      autoPageSlideStartY: 1.6,
+      autoPageSlideStartY: 1.3,
     },
   );
 }
 
 function agendaSlide(pptx: PptxGenJS, parts: string[], current: number) {
   const slide = pptx.addSlide();
-  photo(slide, "agenda.jpg", PHOTOS.agenda, { x: 7.82, y: 0, w: 5.513, h: H });
-  logo(slide, { x: 0.6, y: 0.42, w: 1.1, h: 0.42 });
-  line(slide, 1.76, 0.82, 5.4);
-  text(slide, "Agenda", { x: 1.33, y: 1.3, w: 6, h: 0.5 }, { size: 20, color: GOLD });
-  stack(parts, { x: 1.33, y: 2.6, w: 6.49, h: 4.5 }, 0.14, 0.645).forEach(({ item, box }, i) => {
-    if (i === current) rect(slide, box, "F2F2F2");
-    rect(slide, { ...box, w: 0.584 }, "A9B0A8");
-    text(slide, two(i + 1), { ...box, w: 0.584 }, { size: 14, color: "FFFFFF", align: "center", valign: "middle" });
-    text(slide, item, { ...box, x: box.x + 0.78, w: 5.5 }, { size: 16, bold: i === current, valign: "middle" });
+  const right = 7.82;
+  photo(slide, "agenda.jpg", PHOTOS.agenda, { x: right, y: 0, w: W - right, h: H });
+  logo(slide, { x: 0.36, y: 0.43, w: 0.88, h: 0.4 });
+  line(slide, 1.77, 0.82, 5.4);
+  const [step, size] = [Math.min(0.57, 5.6 / parts.length), Math.min(0.4, 4.2 / parts.length)];
+  const top = Math.max(1.3, 4.15 - (parts.length * step) / 2);
+  slide.addText("Agenda", {
+    // Read from bottom to top, along the edge of the slide.
+    x: -0.7,
+    y: top + (parts.length * step - 0.5) / 2,
+    w: 2,
+    h: 0.45,
+    rotate: 270,
+    fontFace: FONT,
+    fontSize: 24,
+    color: "BFBFBF",
+    align: "center",
+    valign: "middle",
+    margin: 0,
+  });
+  parts.forEach((part, i) => {
+    const box = { x: 1.33, y: top + i * step, w: right - 1.33, h: size };
+    if (i === current) rect(slide, box, GREY);
+    rect(slide, { ...box, w: size }, "A9B5A9");
+    text(slide, String(i + 1), { ...box, w: size }, { size: 14, color: "FFFFFF", align: "center", valign: "middle" });
+    text(slide, part, { ...box, x: box.x + size + 0.12, w: 5.7 }, { size: 14, bold: i === current, valign: "middle" });
   });
 }
+
+/** The drawing of a page, from what its name speaks of. */
+const PAGE_ICONS: [RegExp, string][] = [
+  [/client|customer|user|people|team|employee/i, "clients"],
+  [/zone|countr|nationalit|region|geograph|world|market|map/i, "world"],
+  [/forecast|growth|trend|target|budget|variation/i, "forecast"],
+  [/day|daily|week|month|year|time|period|season|fall|winter|spring|summer|calendar/i, "time"],
+  [/categor|product|detail|item|stock|top/i, "products"],
+  [/sale|store|shop|revenue|order/i, "store"],
+];
+const pageIcon = (name: string) => PAGE_ICONS.find(([words]) => words.test(name))?.[1] ?? "page";
 
 /** What each page is for: a column per page. */
 function pagesSlides(pptx: PptxGenJS, guide: Guide) {
   const pages = guide.pages
-    .map((page, i) => ({
-      title: `Page ${i + 1}: ${page.name}`,
-      text: [page.description, page.rules].filter(Boolean).join("\n\n"),
-    }))
-    .filter((page) => page.text);
-  for (const group of chunks(pages, 3)) {
+    .map((page, i) => {
+      const about = page.description && `**Objective:** ${page.description}`;
+      return {
+        name: page.name,
+        title: `PART ${i + 1}: ${page.name}`,
+        text: paragraphs([about, page.rules].filter(Boolean).join("\n\n")),
+      };
+    })
+    .filter((page) => page.text.length);
+  if (!pages.length) return;
+  for (const group of evenly(pages, 4)) {
     const slide = pptx.addSlide();
-    header(slide, "Overview of the report", true);
-    const w = 3.8;
-    const gap = 0.35;
+    header(slide, "Overview of the report");
+    const gap = 0.36;
+    const w = group.length > 3 ? 2.74 : 3.74;
     const left = (W - group.length * w - (group.length - 1) * gap) / 2;
-    const size = Math.min(...group.map((page) => fitSize(paragraphs(page.text), w - 0.5, 4.6, 14, 8).size));
+    const inside = { y: 2, w: w - 0.32, h: 4.3 };
+    // One size for the slide, and lines as far apart as it leaves room for.
+    const size = Math.min(...group.map((page) => fitSize(page.text, inside.w, inside.h, 12, 8).size));
+    const leading = [1.5, 1.3, 1.15].find((leading) =>
+      group.every((page) => heightOf(page.text, size, inside.w, leading) <= inside.h),
+    );
     group.forEach((page, i) => {
       const x = left + i * (w + gap);
-      rect(slide, { x, y: 1.4, w, h: 5.6 }, BEIGE);
+      rect(slide, { x, y: 1.3, w, h: 5.75 }, BEIGE);
       text(
         slide,
         page.title,
-        { x: x + 0.15, y: 1.5, w: w - 0.3, h: 0.6 },
-        { size: 14, bold: true, align: "center", valign: "middle" },
+        { x: x + 0.1, y: 1.38, w: w - 0.2, h: 0.5 },
+        { size: 12, bold: true, align: "center", valign: "middle" },
       );
-      text(slide, paragraphs(page.text), { x: x + 0.25, y: 2.25, w: w - 0.5, h: 4.6 }, { size, min: size });
+      text(slide, page.text, { ...inside, x: x + 0.16 }, { size, min: size, leading });
+      icon(slide, pageIcon(page.name), x + w - 0.72, 6.36, 0.58);
     });
   }
 }
@@ -348,41 +511,118 @@ function pagesSlides(pptx: PptxGenJS, guide: Guide) {
 /** Numbered key points: what to beware of, questions and answers. */
 function pointsSlides(pptx: PptxGenJS, title: string, banner: string, markdown: string) {
   const { heading, blocks } = splitBlocks(pictureOf(markdown).text);
-  chunks(blocks, 5).forEach((group, g) => {
+  if (!blocks.length) return;
+  const PER_SLIDE = 5;
+  chunks(blocks, PER_SLIDE).forEach((group, g) => {
     const slide = pptx.addSlide();
     header(slide, title);
-    rect(slide, { x: 2.3, y: 1.35, w: 9.6, h: 0.5 }, "F2F2F2");
+    icon(slide, "beware", 0.86, 0.96, 0.8);
+    const column = { x: 2.34, w: 10.06 };
+    rect(slide, { ...column, y: 1.1, h: 0.47 }, GREY);
     text(
       slide,
       heading ?? banner,
-      { x: 2.4, y: 1.35, w: 9.4, h: 0.5 },
-      { size: 15, bold: true, color: "1C4358", align: "center", valign: "middle" },
+      { ...column, y: 1.1, h: 0.47 },
+      { size: 16, bold: true, color: "1F2A55", align: "center", valign: "middle" },
     );
-    stack(group, { x: 1.6, y: 2.05, w: 10.3, h: 5 }, 0.1).forEach(({ item, box }, i) => {
-      rect(slide, { ...box, w: 0.04 }, DARK_GOLD);
-      text(
-        slide,
-        two(g * 5 + i + 1),
-        { ...box, x: 1.7, w: 0.72 },
-        { size: 24, color: DARK_GOLD, align: "center", valign: "middle" },
-      );
-      text(slide, blockText(item), { ...box, x: 2.63, w: 9.27 }, { size: 12, valign: "middle" });
+    const texts = group.map(pointText);
+    const [top, bottom, seal, least] = [1.85, 7, 0.52, 0.16];
+    const heights = (size: number) => texts.map((point) => Math.max(seal, heightOf(point, size, column.w)));
+    const total = (size: number) => heights(size).reduce((sum, h) => sum + h, 0) + least * (texts.length - 1);
+    let size = 16;
+    while (size > 8 && total(size) > bottom - top) size -= 0.25;
+    const list = heights(size);
+    const free = bottom - top - list.reduce((sum, h) => sum + h, 0);
+    const gap = Math.max(0.04, Math.min(0.5, free / texts.length));
+    let y = top + Math.min(0.2, gap / 2);
+    texts.forEach((point, i) => {
+      const h = list[i] ?? seal;
+      slide.addText(String(g * PER_SLIDE + i + 1), {
+        shape: "decagon",
+        x: 1.46,
+        y: y + Math.min(h - seal, 0.12) / 2,
+        w: 0.56,
+        h: seal,
+        fill: { color: BROWN },
+        line: { color: "7A5A25", width: 0.75 },
+        fontFace: FONT,
+        fontSize: 14,
+        color: "FFFFFF",
+        align: "center",
+        valign: "middle",
+        margin: 0,
+      });
+      const short = heightOf(point, size, column.w) < seal;
+      text(slide, point, { ...column, y, h }, { size, min: size, valign: short ? "middle" : "top" });
+      y += h + gap;
     });
   });
 }
 
+/** "**Title**: its text" on one line, unless the text is a list or the title a question. */
+function pointText({ title, body }: Block): Paragraph[] {
+  const [first, ...rest] = paragraphs(body);
+  if (!title || !first || first.bullet !== undefined || title.trim().endsWith("?")) return blockText({ title, body });
+  return [{ runs: [...boldRuns(title), { text: ": " }, ...first.runs] }, ...rest];
+}
+
+const KPI = { w: 9.6, inner: 8.98, top: 1.2, h: 5.8, label: 0.3, gap: 0.14 };
+
+/** One size and one line height for the blocks of a slide; each takes the height of its text. */
+function kpiSizes(group: Block[]) {
+  const heights = (size: number, leading: number) =>
+    group.map(
+      ({ title, body }) => (title ? KPI.label + 0.38 : 0.24) + heightOf(paragraphs(body), size, KPI.inner, leading),
+    );
+  const free = (size: number, leading: number) =>
+    KPI.h - heights(size, leading).reduce((sum, h) => sum + h, 0) - KPI.gap * (group.length - 1);
+  let [size, leading] = [group.length > 3 ? 11 : 12, 1.6];
+  while (free(size, leading) < 0 && leading > 1.05) leading -= 0.1;
+  while (free(size, leading) < 0 && size > 7) size -= 0.25;
+  const extra = Math.min(0.3, Math.max(0, free(size, leading)) / group.length);
+  return { size, leading, heights: heights(size, leading).map((h) => h + extra) };
+}
+
+/** The families of KPIs: blocks in turn beige and grey, each with its name in white on a black label. */
 function kpiSlides(pptx: PptxGenJS, guide: Guide) {
-  for (const group of chunks(splitBlocks(guide.report.kpis).blocks, 4)) {
+  const blocks = splitBlocks(guide.report.kpis).blocks;
+  if (!blocks.length) return;
+  // Four on a slide when they stay easy to read, else three.
+  const four = evenly(blocks, 4);
+  const groups = four.every((group) => kpiSizes(group).size >= 10.5) ? four : evenly(blocks, 3);
+  for (const group of groups) {
     const slide = pptx.addSlide();
-    header(slide, "Available KPIs", true);
-    stack(group, { x: 2.3, y: 1.4, w: 8.8, h: 5.5 }, 0.2, 1.7).forEach(({ item, box }) => {
-      rect(slide, box, "F2E6D6");
+    header(slide, "Available KPIs");
+    const { size, leading, heights } = kpiSizes(group);
+    const x = (W - KPI.w) / 2;
+    let y = KPI.top;
+    group.forEach(({ title, body }, i) => {
+      const h = heights[i] ?? 0;
+      rect(slide, { x, y, w: KPI.w, h }, i % 2 ? GREY : BEIGE);
+      if (title)
+        slide.addText(plain(title), {
+          shape: "rect",
+          x: x + 0.36,
+          y: y + 0.14,
+          w: Math.min(KPI.inner, widthOf(plain(title)) * (13 / 72) * 1.05 + 0.5),
+          h: KPI.label,
+          fill: { color: "000000" },
+          fontFace: FONT,
+          fontSize: 13,
+          bold: true,
+          color: "FFFFFF",
+          align: "center",
+          valign: "middle",
+          margin: 0,
+        });
+      const top = title ? KPI.label + 0.26 : 0.12;
       text(
         slide,
-        blockText(item),
-        { x: box.x + 0.26, y: box.y + 0.08, w: box.w - 0.52, h: box.h - 0.16 },
-        { size: 12, valign: "middle" },
+        paragraphs(body),
+        { x: x + 0.36, y: y + top, w: KPI.inner, h: h - top - 0.06 },
+        { size, min: size, leading },
       );
+      y += h + KPI.gap;
     });
   }
 }
@@ -395,21 +635,26 @@ function legend(
   items: { text: Paragraph[]; color: string }[],
   after = "",
 ) {
-  rect(slide, PANEL, "FFFFFF", { color: "D0D0D0", width: 1 });
-  const inside = { x: 0.4, w: 3.2 };
+  slide.addShape("rect", {
+    ...PANEL,
+    fill: { color: "FFFFFF" },
+    line: { color: "E7E7E7", width: 0.75 },
+    shadow: shadow(),
+  });
+  const inside = { x: 0.36, w: 3.72 };
   text(
     slide,
     subtitle,
-    { ...inside, y: 1.38, h: 0.42 },
-    { size: 11, min: 8, color: GOLD, bold: true, valign: "middle" },
+    { ...inside, y: 1.06, h: 0.4 },
+    { size: 11.5, min: 8, color: BROWN, bold: true, valign: "middle" },
   );
   const rows = [
     ...(before.trim() ? [{ text: paragraphs(before), color: undefined }] : []),
     ...items,
     ...(after.trim() ? [{ text: paragraphs(after), color: undefined }] : []),
   ];
-  const [top, bottom] = [1.92, PANEL.y + PANEL.h - 0.12];
-  const DOT = 0.3;
+  const [top, bottom] = [1.52, PANEL.y + PANEL.h - 0.1];
+  const DOT = 0.32;
   const place = (row: (typeof rows)[number]) =>
     row.color ? { x: inside.x + DOT + 0.12, w: inside.w - DOT - 0.12 } : inside;
   const heights = (size: number) =>
@@ -417,7 +662,7 @@ function legend(
   const total = (list: number[]) => list.reduce((sum, h) => sum + h, 0);
   const MIN_GAP = 0.1;
   const room = bottom - top;
-  let size = 11;
+  let size = 12;
   while (size > 6.5 && total(heights(size)) + MIN_GAP * (rows.length - 1) > room) size -= 0.25;
   const list = heights(size);
   const free = room - total(list);
@@ -437,14 +682,14 @@ function legend(
 }
 
 const dot = (slide: Slide, number: number, color: string, box: Box) =>
-  slide.addText(String(number).padStart(2, "0"), {
+  slide.addText(String(number), {
     shape: "ellipse",
     ...box,
     fill: { color },
-    line: { color: "FFFFFF", width: 1 },
+    line: { type: "none" },
+    shadow: shadow(),
     fontFace: FONT,
-    fontSize: 9,
-    bold: true,
+    fontSize: Math.round(box.h * 40),
     color: "FFFFFF",
     align: "center",
     valign: "middle",
@@ -461,7 +706,7 @@ async function filterSlide(pptx: PptxGenJS, guide: Guide, numberColor: (color: s
     return pointsSlides(pptx, "Report filters", `${guide.report.name} – All pages`, withoutComments(markdown));
   const { heading, blocks } = splitBlocks(markdown);
   const slide = pptx.addSlide();
-  header(slide, "Report filters", true);
+  header(slide, "Report filters");
   const items = blocks.map((block) => {
     const zones = zonesOf(block.body);
     return { block, zones, color: TYPE_COLORS[zones[0]?.type ?? "default"].slice(1) };
@@ -691,7 +936,7 @@ export async function guidePptx(
   options: PptxOptions = PPTX_DEFAULTS,
 ) {
   const has = (slide: PptxSlide) => !options.without.includes(slide);
-  const numberColor = (color: string) => (options.numbers === "gold" ? "A57C37" : color);
+  const numberColor = (color: string) => (options.numbers === "gold" ? BROWN : color);
   const sections = has("filterSections") ? built : built.filter((section) => !onlySlicers(section));
   const pptx = new PptxGenJS();
   pptx.defineLayout({ name: "GUIDE", width: W, height: H });
@@ -703,7 +948,7 @@ export async function guidePptx(
 
   coverSlide(pptx, guide);
   if (has("resources")) linksSlides(pptx, guide);
-  if (has("contacts")) contactSlides(pptx, guide);
+  if (has("contacts")) await contactSlides(pptx, guide);
   if (has("versions")) versionsSlide(pptx, guide);
   const parts = ["Overview of the report", ...guide.pages.map((page, i) => `Page ${i + 1} : ${page.name}`)];
   if (has("agenda")) agendaSlide(pptx, parts, 0);

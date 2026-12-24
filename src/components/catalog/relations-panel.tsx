@@ -3,17 +3,9 @@ import { CheckIcon, Loader2Icon, PlusIcon, XIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useCatalog } from "@/catalog/catalog-context";
 import { addRelations, removeRelation } from "@/catalog/edit";
-import { type Catalog, type Entity, pathOf } from "@/catalog/model";
+import { type Catalog, type Entity, placeOf } from "@/catalog/model";
 import { linkTo } from "@/catalog/navigation";
-import {
-  ENTITY_TABLES,
-  SCOPE_BY_ID,
-  SCOPES,
-  TABLE_BY_NAME,
-  TABLE_LABELS,
-  type TableName,
-  tablesOf,
-} from "@/catalog/schema";
+import { ENTITY_TABLES, TABLE_BY_NAME, TABLE_LABELS, TABS, type TableName } from "@/catalog/schema";
 import { normalize } from "@/catalog/search";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
@@ -24,12 +16,13 @@ import { EntityIcon, KindBadge } from "./entity-chip";
 import { Panel } from "./panel";
 
 const tableLabel = (table: TableName) => {
-  const { scope } = TABLE_BY_NAME[table];
-  return scope && { singular: TABLE_LABELS[table].singular, scope: SCOPE_BY_ID[scope].label };
+  if (!TABLE_BY_NAME[table].scope) return undefined;
+  const tab = TABS.find(({ tables }) => tables.includes(table));
+  return { singular: TABLE_LABELS[table].singular, scope: tab?.label };
 };
 
 const parentsOf = (entity: Entity) =>
-  pathOf(entity)
+  placeOf(entity)
     .slice(0, -1)
     .map((e) => e.name)
     .join(" / ");
@@ -129,7 +122,7 @@ function AddRelationForm({ entity, onClose }: { entity: Entity; onClose: () => v
         const tokens = normalize(query).split(/\s+/).filter(Boolean);
         if (e.table !== type || e === entity) return false;
         const text = normalize(
-          pathOf(e)
+          placeOf(e)
             .map((p) => p.name)
             .join(" "),
         );
@@ -163,9 +156,9 @@ function AddRelationForm({ entity, onClose }: { entity: Entity; onClose: () => v
           className={inputClass}
           aria-label="Type of element"
         >
-          {SCOPES.map((scope) => (
+          {TABS.map((scope) => (
             <optgroup key={scope.id} label={scope.label}>
-              {tablesOf(scope.id).map((table) => (
+              {scope.tables.map((table) => (
                 <option key={table} value={table}>
                   {TABLE_LABELS[table].singular}
                 </option>

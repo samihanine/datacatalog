@@ -3,14 +3,23 @@
  * One section is one slide; one visual is one number and one frame.
  */
 
+import { parseLink } from "./links";
+
 export type VisualType = "important" | "default" | "danger";
 
-/** The colors of the frames: what matters in green, the rest in black, what can mislead in red. */
+/** The colors of the frames: what matters in green, the rest in brown, what can mislead in red. */
 export const TYPE_COLORS: Record<VisualType, string> = {
   important: "#00A04A",
-  default: "#000000",
+  default: "#A57C37",
   danger: "#D0021B",
 };
+
+/** What the browser needs to show a report. */
+export interface ReportEmbed {
+  id: string;
+  embedUrl: string;
+  token: string;
+}
 
 export interface GuideVisual {
   name: string;
@@ -54,6 +63,9 @@ export interface GuideCollection {
   contacts: string;
   access: string;
   support: string;
+  /** The reports of the collection, this one included: the same list in each of their guides. */
+  reports: { name: string; description: string; url: string }[];
+  /** Other useful links. */
   resources: string;
   faq: string;
   versions: string;
@@ -92,8 +104,8 @@ export const EXPORT_FORMATS: Record<ExportFormat, { label: string; hint: string 
 /** The slides of the PowerPoint one can do without, in the order of the file. */
 export const PPTX_SLIDES = {
   resources: {
-    label: "Other guides and resources",
-    hint: "The purpose of the report and the links of its collection.",
+    label: "Links to the reports",
+    hint: "Every report of the collection, then its other links. The same slide in each guide.",
   },
   contacts: { label: "Contacts", hint: "Who to contact, how to get access, support." },
   versions: { label: "Versions", hint: "The table of versions." },
@@ -238,4 +250,22 @@ export function around(boxes: Box[]): Box | undefined {
     w: Math.max(...boxes.map((b) => b.x + b.w)) - x,
     h: Math.max(...boxes.map((b) => b.y + b.h)) - y,
   };
+}
+
+/** The links of a collection: its reports, then its other pages, without those that lead to a report already there. */
+export function linkCards({
+  reports,
+  resources,
+}: Pick<GuideCollection, "reports" | "resources">): (Block & { url?: string })[] {
+  const listed = new Set(reports.map(({ url }) => parseLink(url)?.report));
+  return [
+    // The first paragraph of a report says what it is for.
+    ...reports.map(({ name, description, url }) => ({ title: name, body: description.split(/\n\s*\n/)[0] ?? "", url })),
+    ...splitBlocks(resources).blocks.flatMap(({ title, body }) => {
+      const link = /\[[^\]]+\]\((https?:[^)\s]+)\)/.exec(body);
+      const report = parseLink(link?.[1])?.report;
+      if (report && listed.has(report)) return [];
+      return [{ title, body: link ? body.replace(link[0], "").trim() : body, url: link?.[1] }];
+    }),
+  ];
 }

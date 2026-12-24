@@ -52,14 +52,14 @@ write and reads the file again instead.
 
 ## 3. Excel schema
 
-| Scope       | Level 1      | Level 2    | Level 3   | Level 4  |
-| ----------- | ------------ | ---------- | --------- | -------- |
-| Glossary    | `domain`     | `category` | `term`    |          |
-| Collections | `collection` |            |           |          |
-| Usage       | `report`     | `page`     | `section` | `visual` |
-| Dictionary  | `dataset`    | `table`    | `column`  |          |
-|             |              | `measure`  |           |          |
+| Scope      | Level 1   | Level 2    | Level 3   | Level 4  |
+| ---------- | --------- | ---------- | --------- | -------- |
+| Glossary   | `domain`  | `category` | `term`    |          |
+| Usage      | `report`  | `page`     | `section` | `visual` |
+| Dictionary | `dataset` | `table`    | `column`  |          |
+|            |           | `measure`  |           |          |
 
+A `collection` groups the reports: the app shows it above them in Usage, and a report without one after them.
 A `measure` is directly under its dataset, with a `folder_path` (`Sales / Growth`); the app shows it beside the columns, with
 its own icon. The two other sheets are `relation` and `image`: 14 in all.
 
@@ -72,9 +72,12 @@ the names of its parents. `term`, `column` and `measure` also have `fr_synonyms`
 
 - A **collection** holds what several reports share, written once and used by each of their guides: `contacts`,
   `access`, `support`, `resources`, `faq`, `versions` (Markdown). A report belongs to one with `collection_name`.
+  In `contacts`, a line `**Name** – role` is a person, and a picture on the line before (`![](images/name.png)`) theirs;
+  someone alone under their `## Title` is set apart. `resources` are links other than the reports of the collection,
+  which the guides list by themselves.
 - A **report** also has `kpis`, `filter_pane` (Markdown) and `filters` (see below).
 - A **section** is one slide of the guide. A **visual** is one number and one frame on that slide. Its `url` holds one
-  address: two visuals are two rows. Its `type` is the color of the frame: `important` (green), `default` (black) or
+  address: two visuals are two rows. Its `type` is the color of the frame: `important` (green), `default` (brown) or
   `danger` (red).
 - An **image** is a picture in base64, cut in several rows because a cell holds 32,767 characters. The app writes them.
 
@@ -167,6 +170,8 @@ Without it the app has no picture, but every "Open in Power BI" button works.
 
 - **Previews**: a page, a section (its numbered frames) or a visual, pictured by a headless Edge or Chrome. The places
   of the frames are read in Power BI: a visual that moves is followed, nothing is typed.
+- **Report page** (the chart button next to the settings): the report itself, and beside it what the catalog says of the
+  visual you click. It can be switched off in the settings.
 - **Check against Power BI** (on a report): the pages and visuals Power BI has and the catalog does not, those that no
   longer exist, those without a description or a url. Tick what to add as drafts; nothing is deleted for you.
 - **User guide** (on a report): takes the pictures, says what to look at (a visual not found, a section too tall to
@@ -180,9 +185,9 @@ Without it the app has no picture, but every "Open in Power BI" button works.
 
 **Pictures show the figures you can see to every reader of the file.** Fill the report's `filters` to choose the scope.
 
-A guide has, in this order: cover, links, contacts, versions, agenda, pages, key points (collection, then report),
+A guide has, in this order: cover, links to the reports of the collection, contacts, versions, agenda, pages, key points (collection, then report),
 KPIs, Filters pane, one slide per section (the numbered legend on the left, the view on the right), FAQ, end. A slide
-with nothing to say is left out. Its look is in `server/pptx.ts` and `assets/template/`.
+with nothing to say is left out. Its look is in `server/pptx.ts` and `assets/template/` (its icons are Lucide's, ISC).
 
 ## 5. Repo structure
 

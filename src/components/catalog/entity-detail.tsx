@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { useCatalog } from "@/catalog/catalog-context";
 import { DETAIL_COLUMNS, FIELD_LABELS, TEXT_HINTS } from "@/catalog/fields";
-import { type Entity, pathOf, scopeOf } from "@/catalog/model";
+import { type Entity, placeOf, scopeOf } from "@/catalog/model";
 import { linkTo } from "@/catalog/navigation";
 import { TABLE_BY_NAME, TABLE_LABELS, type TableName, TERM_TYPES, TEXT_COLUMNS } from "@/catalog/schema";
 import { useSettings } from "@/catalog/settings";
@@ -40,7 +40,7 @@ export function Breadcrumb({ entity }: { entity: Entity }) {
   return (
     <nav className="text-muted-foreground flex flex-wrap items-center gap-0.5 text-xs">
       <span>{scope.label}</span>
-      {pathOf(entity)
+      {placeOf(entity)
         .slice(0, -1)
         .map((ancestor) => {
           const link = linkTo(ancestor);
@@ -96,7 +96,6 @@ export function EntityHeader({ entity }: { entity: Entity }) {
             )}
             {entity.table === "visual" && <VisualTypeBadge type={entity.visualType as VisualType} />}
           </div>
-          {entity.collection && <CollectionLink collection={entity.collection} />}
           {entity.description && entity.table !== "visual" && (
             <p className="text-muted-foreground mt-1">
               <Bold text={entity.description} />
@@ -124,26 +123,12 @@ export function EntityHeader({ entity }: { entity: Entity }) {
 }
 
 /** The color a visual's frame has in the guides. */
-function VisualTypeBadge({ type }: { type: VisualType }) {
+export function VisualTypeBadge({ type }: { type: VisualType }) {
   return (
     <span className="text-muted-foreground flex items-center gap-1.5 text-xs">
       <span className="ring-border size-2.5 rounded-full ring-1" style={{ background: TYPE_COLORS[type] }} />
       {type}
     </span>
-  );
-}
-
-function CollectionLink({ collection }: { collection: Entity }) {
-  const link = linkTo(collection);
-  return (
-    <Link
-      to="/$scope"
-      params={link.params}
-      search={link.search}
-      className="text-muted-foreground hover:text-foreground text-sm underline underline-offset-4"
-    >
-      {collection.name}
-    </Link>
   );
 }
 
@@ -264,7 +249,10 @@ export function ReportsBlock({ entity }: { entity: Entity }) {
   if (entity.table !== "collection") return null;
   const reports = catalog?.reportsOf.get(entity.key) ?? [];
   return (
-    <Panel title={`Reports · ${reports.length}`}>
+    <Panel
+      title={`Reports · ${reports.length}`}
+      action={<AddChildButton table="report" parent={entity} label="Add report" />}
+    >
       {reports.length ? (
         <EntityList entities={reports} />
       ) : (
@@ -446,7 +434,7 @@ export function ChildrenBlock({ entity, table }: { entity: Entity; table: TableN
 }
 
 /** A short text can stress a word or two: its **bold** is the only mark it takes. */
-const Bold = ({ text }: { text: string }) =>
+export const Bold = ({ text }: { text: string }) =>
   text
     .split(/\*\*(.+?)\*\*/g)
     // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one text never move

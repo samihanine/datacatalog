@@ -3,7 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { CornerDownLeftIcon, SearchIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useCatalog } from "@/catalog/catalog-context";
-import { type Entity, pathOf } from "@/catalog/model";
+import { type Entity, placeOf } from "@/catalog/model";
 import { linkTo } from "@/catalog/navigation";
 import { searchCatalog } from "@/catalog/search";
 import { cn, plainText } from "@/lib/utils";
@@ -89,7 +89,7 @@ export function CommandMenu({ open, onOpenChange }: { open: boolean; onOpenChang
               <li className="text-muted-foreground px-4 py-10 text-center text-sm">Nothing matches “{query}”.</li>
             )}
             {results.map((entity, index) => {
-              const path = pathOf(entity)
+              const path = placeOf(entity)
                 .slice(0, -1)
                 .map((e) => e.name)
                 .join(" / ");

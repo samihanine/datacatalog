@@ -1,12 +1,12 @@
 import { motion } from "motion/react";
-import type { Catalog } from "@/catalog/model";
+import { type Catalog, topOf } from "@/catalog/model";
 import type { ScopeDef } from "@/catalog/schema";
 import { EntityList } from "./entity-detail";
 import { Panel } from "./panel";
 
 /** Nothing selected yet: the first level as a plain, centered list. */
 export function ScopeOverview({ catalog, scope }: { catalog: Catalog; scope: ScopeDef }) {
-  const roots = catalog.roots[scope.id];
+  const roots = topOf(catalog, scope.id);
   return (
     <motion.div
       key={scope.id}

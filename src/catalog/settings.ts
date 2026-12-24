@@ -4,6 +4,8 @@ import { useSyncExternalStore } from "react";
 export interface Settings {
   /** Show pages, sections and visuals as they are in Power BI (needs the Microsoft sign-in). */
   preview: boolean;
+  /** The page that shows a report next to what the catalog says of it. */
+  reportPage: boolean;
   /** The guides offered on a report; none hides the button. */
   exports: ExportFormat[];
   /** What the PowerPoint guides hold. */
@@ -11,7 +13,12 @@ export interface Settings {
 }
 
 const KEY = "datacatalog:settings";
-const DEFAULTS: Settings = { preview: true, exports: ["pptx", "pptx-live", "html"], pptx: PPTX_DEFAULTS };
+const DEFAULTS: Settings = {
+  preview: true,
+  reportPage: true,
+  exports: ["pptx", "pptx-live", "html"],
+  pptx: PPTX_DEFAULTS,
+};
 
 const read = (): Settings => {
   try {

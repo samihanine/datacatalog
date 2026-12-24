@@ -1,6 +1,7 @@
 import { createHashHistory, createRootRoute, createRoute, createRouter, redirect } from "@tanstack/react-router";
-import { validateSelection } from "@/catalog/navigation";
+import { type Selection, validateSelection } from "@/catalog/navigation";
 import { isScopeId } from "@/catalog/schema";
+import { ReportPage } from "@/routes/report-page";
 import { RootLayout } from "@/routes/root-layout";
 import { ScopePage } from "@/routes/scope-page";
 import { SearchPage } from "@/routes/search-page";
@@ -20,7 +21,10 @@ export const scopeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "$scope",
   validateSearch: validateSelection,
-  beforeLoad: ({ params }) => {
+  beforeLoad: ({ params, search }) => {
+    // The address the collections had when they were a tab.
+    if (params.scope === "collections")
+      throw redirect({ to: "/$scope", params: { scope: "usage" }, search: { collection: (search as Selection).l1 } });
     if (!isScopeId(params.scope)) throw redirect({ to: "/$scope", params: { scope: "glossary" }, search: {} });
   },
   component: ScopePage,
@@ -44,7 +48,16 @@ export const settingsRoute = createRoute({
   component: SettingsPage,
 });
 
-const routeTree = rootRoute.addChildren([indexRoute, searchRoute, settingsRoute, scopeRoute]);
+export const reportRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "report",
+  validateSearch: (search: Record<string, unknown>): { name?: string } => ({
+    name: typeof search.name === "string" && search.name ? search.name : undefined,
+  }),
+  component: ReportPage,
+});
+
+const routeTree = rootRoute.addChildren([indexRoute, searchRoute, settingsRoute, reportRoute, scopeRoute]);
 
 // Hash history keeps every view addressable even when the app is opened as a single HTML file.
 export const router = createRouter({ routeTree, history: createHashHistory(), defaultPreload: false });

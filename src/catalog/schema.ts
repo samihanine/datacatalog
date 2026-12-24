@@ -40,7 +40,7 @@ export const COLOR_COLUMN = "hexa_color_code";
 /** Long markdown texts some elements have besides their business rules, shown as cards in this order. */
 export const TEXT_COLUMNS = ["kpis", "filter_pane", "contacts", "access", "support", "resources", "faq", "versions"];
 
-/** What the frame of a visual says, and its color in the guides (green, black, red). */
+/** What the frame of a visual says, and its color in the guides (green, brown, red). */
 export const VISUAL_TYPES = ["important", "default", "danger"];
 export const DEFAULT_VISUAL_TYPE = "default";
 
@@ -258,6 +258,8 @@ export const COLORED_COLUMNS: Record<string, TableName> = {
 
 export interface ScopeDef {
   id: ScopeId;
+  /** Shown inside another scope, above its first level, rather than in a tab of its own. */
+  within?: ScopeId;
   label: string;
   tagline: string;
   /** Tables from level 1 down (four levels at most). */
@@ -279,6 +281,7 @@ export const SCOPES: ScopeDef[] = [
   },
   {
     id: "collections",
+    within: "usage",
     label: "Collections",
     tagline: "Families of reports: contacts, access, support and everything they share.",
     levels: ["collection"],
@@ -288,7 +291,7 @@ export const SCOPES: ScopeDef[] = [
   {
     id: "usage",
     label: "Usage",
-    tagline: "Reports, their pages, their sections and the visuals each one explains.",
+    tagline: "Collections of reports, their pages, their sections and the visuals each one explains.",
     levels: ["report", "page", "section", "visual"],
     labels: ["Reports", "Pages", "Sections", "Visuals"],
     singular: ["Report", "Page", "Section", "Visual"],
@@ -305,6 +308,16 @@ export const SCOPES: ScopeDef[] = [
 
 /** Every kind of element of a hierarchy, the parents before their children. */
 export const tablesOf = (scope: ScopeId) => ENTITY_TABLES.filter((table) => table.scope === scope).map((t) => t.name);
+
+/** The scopes with a tab, and all the levels each one shows. */
+export const TABS = SCOPES.filter((scope) => !scope.within).map((scope) => {
+  const inside = SCOPES.filter((other) => other.within === scope.id);
+  return {
+    ...scope,
+    labels: [...inside.flatMap((other) => other.labels), ...scope.labels],
+    tables: [...inside, scope].flatMap((shown) => tablesOf(shown.id)),
+  };
+});
 
 /** The kinds of elements directly under one: a dataset holds tables and measures. */
 export const childTables = (table: TableName) =>

@@ -85,8 +85,8 @@ function fakeLibrary(reports: Record<string, DemoPage[]>) {
     embed(element, options) {
       const { id } = options as { id: string };
       const pages = reports[id];
-      const handlers: Record<string, ((event: { detail?: { name?: string; message?: string } }) => void)[]> = {};
-      const emit = (name: string, detail?: { name?: string; message?: string }) => {
+      const handlers: Record<string, ((event: EmbedEvent) => void)[]> = {};
+      const emit = (name: string, detail?: EmbedEvent["detail"]) => {
         for (const handler of [...(handlers[name] ?? [])]) handler({ detail });
       };
       let active = 0;
@@ -102,6 +102,12 @@ function fakeLibrary(reports: Record<string, DemoPage[]>) {
         const k = Math.min(element.clientWidth / page.size.width, element.clientHeight / page.size.height);
         body.style.cssText = "margin:0;background:#fff;font-family:sans-serif;overflow:hidden";
         body.innerHTML = `<div style="position:absolute;left:${20 * k}px;top:${20 * k}px;font-size:${24 * k}px">${page.displayName}${filters.length ? ` <small style="color:#888">(${filters.length} filter)</small>` : ""}</div>`;
+        // The title of the page goes to the next one, as the tabs of a real report would.
+        (body.firstElementChild as HTMLElement).onclick = () => {
+          active = (active + 1) % (pages?.length ?? 1);
+          emit("pageChanged", { newPage: pages?.[active] });
+          draw();
+        };
         for (const visual of page.visuals) {
           const host = document.createElement("visual-container");
           host.style.cssText = `position:absolute;left:${(visual.group?.x ?? 0) * k}px;top:${(visual.group?.y ?? 0) * k}px`;
@@ -120,6 +126,7 @@ function fakeLibrary(reports: Record<string, DemoPage[]>) {
                 ? `<div style="font-size:${34 * k}px">25.6M &nbsp; 73.2M &nbsp; 512.1M</div>`
                 : `<div style="display:flex;align-items:flex-end;gap:${4 * k}px;height:80%">${bars.map((n) => `<i style="flex:1;height:${n}%;background:#4a7fb5"></i>`).join("")}</div>`;
           host.innerHTML = `<div class="visualContainer" style="position:absolute;box-sizing:border-box;overflow:hidden;left:${visual.x * k}px;top:${visual.y * k}px;width:${visual.w * k}px;height:${visual.h * k}px;border:1px solid #ddd;padding:${6 * k}px;font-size:${13 * k}px"><b>${visual.title}</b>${plot}</div>`;
+          host.onclick = () => emit("visualClicked", { visual, page });
           body.append(host);
         }
         setTimeout(() => {

@@ -85,7 +85,7 @@ function Toggle({
 /** The Microsoft sign-in, which the pictures and the check need. The links work without it. */
 function PowerBiSection() {
   const server = useServer();
-  const { preview } = useSettings();
+  const { preview, reportPage } = useSettings();
   const [busy, setBusy] = useState(false);
   const waiting = server.signIn && !server.signIn.error;
 
@@ -131,6 +131,12 @@ function PowerBiSection() {
             hint="Shows pages, sections and visuals as they are in Power BI."
             checked={preview}
             onChange={(on) => updateSettings({ preview: on })}
+          />
+          <Toggle
+            label="Report page"
+            hint="The button next to the settings: a report, and what the catalog says of the visual you click."
+            checked={reportPage}
+            onChange={(on) => updateSettings({ reportPage: on })}
           />
         </>
       )}
@@ -333,10 +339,10 @@ function GuidesTab() {
 }
 
 const NUMBERS = [
-  { id: "type", label: "By importance", hint: "Green, black or red: the type of each visual.", colors: TYPE_COLORS },
+  { id: "type", label: "By importance", hint: "Green, brown or red: the type of each visual.", colors: TYPE_COLORS },
   {
     id: "gold",
-    label: "Gold",
+    label: "Brown",
     hint: "One color. The frames keep the color of their type.",
     colors: { important: "#A57C37", default: "#A57C37", danger: "#A57C37" },
   },

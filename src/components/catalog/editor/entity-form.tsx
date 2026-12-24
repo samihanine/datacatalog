@@ -97,6 +97,7 @@ function EntityForm({
       initial.reliability = DEFAULT_RELIABILITY;
       initial.flag = DEFAULT_FLAG;
       if (table === "visual") initial.type = DEFAULT_VISUAL_TYPE;
+      if (table === "report" && parent?.table === "collection") initial.collection_name = parent.name;
       if (table === "term") initial.type = DEFAULT_TERM_TYPE;
     }
     if (def.parentColumn) initial[def.parentColumn] = (adding ? parent : entity?.parent)?.key ?? "";
@@ -302,7 +303,7 @@ function EntityForm({
           <Field
             key={column}
             label={labelText}
-            hint="The color of its frame: important green, default black, danger red."
+            hint="The color of its frame: important green, default brown, danger red."
           >
             <ChoiceSelect value={value} onChange={set(column)} options={VISUAL_TYPES} fallback={DEFAULT_VISUAL_TYPE} />
           </Field>

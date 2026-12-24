@@ -1,4 +1,5 @@
 import { type Guide, type GuideTerm, isFilterPicture, picturesOf, type VisualType } from "@shared/guide";
+import { openUrl } from "@shared/links";
 import type { Catalog, Entity } from "./model";
 import { TABLE_LABELS } from "./schema";
 
@@ -40,6 +41,10 @@ export function guideOf(catalog: Catalog, report: Entity, now = new Date()): Gui
       contacts: text(collection, "contacts"),
       access: text(collection, "access"),
       support: text(collection, "support"),
+      reports: (catalog.reportsOf.get(collection.key) ?? []).flatMap(({ name, description, url }) => {
+        const address = openUrl(url);
+        return address ? [{ name, description, url: address }] : [];
+      }),
       resources: text(collection, "resources"),
       faq: text(collection, "faq"),
       versions: text(collection, "versions"),

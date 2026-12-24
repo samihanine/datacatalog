@@ -1,4 +1,16 @@
-/** The parts of Power BI's embedding library used in the headless page, and what the page itself keeps. */
+/** The parts of Power BI's embedding library used in the headless page and in the app, and what the page itself keeps. */
+
+interface EmbedEvent {
+  detail?: {
+    name?: string;
+    message?: string;
+    detailedMessage?: string;
+    /** On a click: the visual, and its page. */
+    visual?: { name: string; title?: string; type?: string };
+    page?: { name: string; displayName?: string };
+    newPage?: { name: string; displayName?: string };
+  };
+}
 
 interface EmbeddedVisual {
   name: string;
@@ -16,10 +28,7 @@ interface EmbeddedPage {
   getVisuals(): Promise<EmbeddedVisual[]>;
 }
 interface EmbeddedReport {
-  on(
-    event: string,
-    handler: (event: { detail?: { name?: string; message?: string; detailedMessage?: string } }) => void,
-  ): void;
+  on(event: string, handler: (event: EmbedEvent) => void): void;
   off(event: string, handler?: () => void): void;
   getPages(): Promise<EmbeddedPage[]>;
   updateFilters(operation: number, filters: unknown[]): Promise<void>;

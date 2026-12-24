@@ -316,7 +316,28 @@ export function pathOf(entity: Entity): Entity[] {
   return path;
 }
 
-export const scopeOf = (entity: Entity) => SCOPE_BY_ID[entity.scope];
+/** Where an element is shown: its path, under the collection of its report. */
+export function placeOf(entity: Entity): Entity[] {
+  const path = pathOf(entity);
+  const collection = path[0]?.collection;
+  return collection ? [collection, ...path] : path;
+}
+
+/** What is shown under an element: its children, or the reports of a collection. */
+export const contentOf = (catalog: Catalog, entity: Entity) =>
+  entity.table === "collection" ? (catalog.reportsOf.get(entity.key) ?? []) : entity.children;
+
+/** The first level of a tab. In Usage: the collections, then the reports that have none. */
+export const topOf = (catalog: Catalog, scope: ScopeId) =>
+  scope === "usage"
+    ? [...catalog.roots.collections, ...catalog.roots.usage.filter((report) => !report.collection)]
+    : catalog.roots[scope];
+
+/** The tab an element is in. */
+export const scopeOf = (entity: Entity) => {
+  const scope = SCOPE_BY_ID[entity.scope];
+  return scope.within ? SCOPE_BY_ID[scope.within] : scope;
+};
 
 /** The path of an element as stored in the relation table: "Sales > Revenue > ARR". */
 export const pathString = (entity: Entity) =>

@@ -13,7 +13,7 @@ import { type ReactNode, useState } from "react";
 import { useCatalog } from "@/catalog/catalog-context";
 import { canWriteFiles } from "@/catalog/file-access";
 import { SCOPE_ICONS } from "@/catalog/icons";
-import { SCOPES } from "@/catalog/schema";
+import { TABS } from "@/catalog/schema";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -76,7 +76,7 @@ function Welcome() {
         Welcome to Datacatalog
       </Title>
       <div className="mt-8 grid grid-cols-2 gap-2">
-        {SCOPES.map((scope) => {
+        {TABS.map((scope) => {
           const Icon = SCOPE_ICONS[scope.id];
           return (
             <div key={scope.id} className="bg-muted/60 rounded-lg p-3.5">

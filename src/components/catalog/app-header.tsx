@@ -1,11 +1,12 @@
 import { Popover } from "@base-ui/react/popover";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { SearchIcon, SettingsIcon, TriangleAlertIcon } from "lucide-react";
+import { ChartColumnIcon, SearchIcon, SettingsIcon, TriangleAlertIcon } from "lucide-react";
 import { motion } from "motion/react";
 import { useCatalog } from "@/catalog/catalog-context";
 import { SCOPE_ICONS } from "@/catalog/icons";
 import { lastLocation } from "@/catalog/last-location";
-import { ENTITY_TABLES, SCOPES } from "@/catalog/schema";
+import { ENTITY_TABLES, TABS } from "@/catalog/schema";
+import { useSettings } from "@/catalog/settings";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { BrandMark } from "./brand";
@@ -40,7 +41,7 @@ export function AppHeader({ onSearch }: { onSearch: () => void }) {
       </div>
 
       <nav className="flex min-w-0 scrollbar-thin items-center justify-center overflow-x-auto">
-        {SCOPES.map((scope) => {
+        {TABS.map((scope) => {
           const Icon = SCOPE_ICONS[scope.id];
           const active = pathname === `/${scope.id}`;
           return (
@@ -82,6 +83,7 @@ export function AppHeader({ onSearch }: { onSearch: () => void }) {
           <kbd className="bg-muted rounded border px-1 font-sans text-[10px]">⌘K</kbd>
         </Button>
         <IssuesButton />
+        <ReportLink />
         <SettingsLink />
       </div>
     </header>
@@ -122,19 +124,29 @@ function IssuesButton() {
   );
 }
 
+/** The page that shows a report next to what the catalog says of it. */
+function ReportLink() {
+  const { reportPage } = useSettings();
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  if (!reportPage) return null;
+  return (
+    <Link to="/report" aria-label="Report" title="Report" className={iconLinkClass(pathname === "/report")}>
+      <ChartColumnIcon className="size-4" />
+    </Link>
+  );
+}
+
+const iconLinkClass = (active: boolean) =>
+  cn(
+    "hover:bg-muted relative grid size-8 place-items-center rounded-md transition-colors",
+    active ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground",
+  );
+
 function SettingsLink() {
   const { pendingDownload } = useCatalog();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   return (
-    <Link
-      to="/settings"
-      aria-label="Settings"
-      title="Settings"
-      className={cn(
-        "hover:bg-muted relative grid size-8 place-items-center rounded-md transition-colors",
-        pathname === "/settings" ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground",
-      )}
-    >
+    <Link to="/settings" aria-label="Settings" title="Settings" className={iconLinkClass(pathname === "/settings")}>
       <SettingsIcon className="size-4" />
       {pendingDownload && <span className="absolute top-1 right-1 size-2 rounded-full bg-sky-500" />}
     </Link>

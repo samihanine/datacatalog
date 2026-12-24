@@ -3,7 +3,7 @@ import { SearchIcon, SearchXIcon } from "lucide-react";
 import { motion } from "motion/react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useCatalog } from "@/catalog/catalog-context";
-import { pathOf } from "@/catalog/model";
+import { placeOf } from "@/catalog/model";
 import { linkTo } from "@/catalog/navigation";
 import { MATCH_FIELDS, MATCH_LABELS, type SearchHit, searchCatalog } from "@/catalog/search";
 import { EntityIcon, entityStyle, KindBadge } from "@/components/catalog/entity-chip";
@@ -118,7 +118,7 @@ export function SearchPage() {
 function HitRow({ hit }: { hit: SearchHit }) {
   const { entity } = hit;
   const link = linkTo(entity);
-  const path = pathOf(entity)
+  const path = placeOf(entity)
     .slice(0, -1)
     .map((e) => e.name)
     .join(" / ");

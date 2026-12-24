@@ -89,7 +89,7 @@ interface OpenReport {
 const reports = new Map<string, Promise<OpenReport>>();
 const MAX_OPEN = 4;
 
-const embedUrl = (link: PowerBiLink) => {
+export const embedUrl = (link: PowerBiLink) => {
   const place = link.app ? `&appId=${link.app}` : link.group ? `&groupId=${link.group}` : "";
   return `https://app.powerbi.com/reportEmbed?reportId=${link.report}${place}`;
 };

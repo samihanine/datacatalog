@@ -2,10 +2,11 @@ import { Link } from "@tanstack/react-router";
 import { ChevronRightIcon, FolderIcon, SearchIcon, SigmaIcon, XIcon } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { type ReactNode, useMemo, useState } from "react";
+import { useCatalog } from "@/catalog/catalog-context";
 import { iconOf, KIND_COLORS, TERM_ICONS } from "@/catalog/icons";
-import { type Entity, pathOf } from "@/catalog/model";
+import { type Catalog, contentOf, type Entity, placeOf } from "@/catalog/model";
 import { linkTo } from "@/catalog/navigation";
-import { childTables, type ScopeDef, TABLE_LABELS, TERM_TYPES } from "@/catalog/schema";
+import { childTables, type ScopeDef, TABLE_LABELS, type TableName, TERM_TYPES } from "@/catalog/schema";
 import { normalize } from "@/catalog/search";
 import { cn, plainText } from "@/lib/utils";
 import { AddButton } from "./editor/editor-actions";
@@ -17,7 +18,7 @@ export const SIDEBAR_WIDTH = 240;
 interface LevelSidebarProps {
   scope: ScopeDef;
   roots: Entity[];
-  /** Selected entities, from level 1 down (stops at the first level with no selection). */
+  /** Selected entities, from the first level down (stops at the first level with no selection). */
   chain: Entity[];
 }
 
@@ -101,12 +102,14 @@ function TermTypes({ value, onChange }: { value: string; onChange: (type: string
   );
 }
 
-const flatten = (entities: Entity[]): Entity[] => entities.flatMap((entity) => [entity, ...flatten(entity.children)]);
+const flatten = (catalog: Catalog, entities: Entity[]): Entity[] =>
+  entities.flatMap((entity) => [entity, ...flatten(catalog, contentOf(catalog, entity))]);
 
 /** Every element of the scope whose name contains the query, with its parents shown in grey. */
 function FilterResults(props: { roots: Entity[]; query: string; termType: string; onPick: () => void }) {
   const { roots, query, termType, onPick } = props;
-  const all = useMemo(() => flatten(roots), [roots]);
+  const { catalog } = useCatalog();
+  const all = useMemo(() => (catalog ? flatten(catalog, roots) : []), [catalog, roots]);
   const tokens = normalize(query).split(/\s+/).filter(Boolean);
   const matches = all.filter((entity) => {
     if (termType && entity.termType !== termType) return false;
@@ -121,7 +124,7 @@ function FilterResults(props: { roots: Entity[]; query: string; termType: string
     <ul className="px-2">
       {matches.slice(0, 100).map((entity) => {
         const link = linkTo(entity);
-        const parents = pathOf(entity)
+        const parents = placeOf(entity)
           .slice(0, -1)
           .map((e) => e.name)
           .join(" / ");
@@ -158,9 +161,11 @@ function Levels({ scope, roots, chain, termType }: LevelSidebarProps & { termTyp
       {roots.map((entity) => (
         <TreeNode key={entity.key} entity={entity} chain={chain} termType={termType} />
       ))}
-      <li>
-        <AddButton table={scope.levels[0]} label={`Add ${scope.singular[0]?.toLowerCase()}`} />
-      </li>
+      {[...(scope.id === "usage" ? (["collection"] as const) : []), scope.levels[0]].map((table) => (
+        <li key={table}>
+          <AddButton table={table} label={`Add ${TABLE_LABELS[table].singular.toLowerCase()}`} />
+        </li>
+      ))}
     </ul>
   );
 }
@@ -189,14 +194,16 @@ interface NodeProps {
 }
 
 function TreeNode({ entity, chain, termType }: NodeProps) {
+  const { catalog } = useCatalog();
+  const content = catalog ? contentOf(catalog, entity) : [];
   const link = linkTo(entity);
   const inChain = chain.includes(entity);
   const isLast = chain[chain.length - 1] === entity;
-  const below = childTables(entity.table);
+  const below: TableName[] = entity.table === "collection" ? ["report"] : childTables(entity.table);
   const isLeaf = below.length === 0;
   const isOpen = inChain && !isLeaf;
-  const measures = entity.children.filter((child) => child.table === "measure");
-  const others = entity.children.filter(
+  const measures = content.filter((child) => child.table === "measure");
+  const others = content.filter(
     (child) => child.table !== "measure" && (!termType || !child.termType || child.termType === termType),
   );
 

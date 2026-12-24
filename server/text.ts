@@ -85,7 +85,7 @@ export function pictureOf(markdown: string): { src?: string; text: string } {
 }
 
 /** Width of a text in em, by kind of letter, for a wide sans-serif: an estimate on the large side. */
-function widthOf(text: string) {
+export function widthOf(text: string) {
   let width = 0;
   for (const char of text) {
     if (/[ .,;:'’!|ijl]/.test(char)) width += 0.28;
@@ -114,22 +114,22 @@ function lineCount(text: string, width: number) {
 /** Space after a paragraph, in em. */
 export const PARAGRAPH_GAP = 0.35;
 
-/** Height in inches of paragraphs in a box this wide. */
-export function heightOf(texts: Paragraph[], size: number, width: number) {
+/** Height in inches of paragraphs in a box this wide. `leading`: the height of a line, 1 being the font's own. */
+export function heightOf(texts: Paragraph[], size: number, width: number, leading = 1) {
   const em = size / 72;
   let height = 0;
   for (const { runs, bullet } of texts) {
     const indent = bullet === undefined ? 0 : em * 1.2 * (bullet + 1);
     const text = runs.map((run) => run.text).join("");
     const wide = runs.every((run) => run.bold) ? 1.09 : 1.03;
-    height += (lineCount(text, Math.max(0.2, width - indent) / (em * wide)) * 1.2 + PARAGRAPH_GAP) * em;
+    height += (lineCount(text, Math.max(0.2, width - indent) / (em * wide)) * 1.2 * leading + PARAGRAPH_GAP) * em;
   }
   return Math.max(0, height - PARAGRAPH_GAP * em);
 }
 
 /** The largest size, between two, at which paragraphs fit; `fits` is false when even the smallest is too large. */
-export function fitSize(texts: Paragraph[], width: number, height: number, max: number, min: number) {
+export function fitSize(texts: Paragraph[], width: number, height: number, max: number, min: number, leading = 1) {
   let size = max;
-  while (size > min && heightOf(texts, size, width) > height) size -= 0.25;
-  return { size: Math.max(min, size), fits: heightOf(texts, size, width) <= height * 1.03 };
+  while (size > min && heightOf(texts, size, width, leading) > height) size -= 0.25;
+  return { size: Math.max(min, size), fits: heightOf(texts, size, width, leading) <= height * 1.03 };
 }

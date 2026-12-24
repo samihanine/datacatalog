@@ -1,4 +1,4 @@
-import type { ExportFormat, Guide, PageStructure, PptxOptions, SectionPreview } from "@shared/guide";
+import type { ExportFormat, Guide, PageStructure, PptxOptions, ReportEmbed, SectionPreview } from "@shared/guide";
 import type { Found } from "@shared/import";
 import type { PowerBiLink } from "@shared/links";
 import { useSyncExternalStore } from "react";
@@ -93,6 +93,25 @@ export const forgetPreview = (wanted: PreviewRequest) => previews.delete(JSON.st
 
 export const reportStructure = (url: string) =>
   call<{ link: PowerBiLink; pages: PageStructure[] }>("/api/structure", { url });
+
+export const reportEmbed = (url: string) => call<ReportEmbed>("/api/embed", { url });
+
+let library: Promise<void> | undefined;
+/** Power BI's own library, given by the server and only loaded where a report is shown. */
+export function loadPowerBi() {
+  library ??= new Promise<void>((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "/api/powerbi.js";
+    script.onload = () => resolve();
+    script.onerror = () => {
+      library = undefined;
+      script.remove();
+      reject(new Error("Power BI's library could not be loaded."));
+    };
+    document.head.append(script);
+  });
+  return library;
+}
 
 /** What a report or a semantic model holds, from its address. */
 export const readPowerBi = (url: string) => call<Found>("/api/import", { url });

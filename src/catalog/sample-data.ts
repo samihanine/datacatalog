@@ -309,7 +309,8 @@ const collections: Row[] = [
       "",
       "**Carla DIAZ** – Americas",
       "",
-      "*Central head of data:* **Dana SMITH**",
+      "## Central head of data",
+      "**Dana SMITH** – Head of Data",
     ),
     access: md(
       "### Request access",
@@ -326,9 +327,6 @@ const collections: Row[] = [
       "### Data overview",
       "Refresh times, history kept, and how to build your own tables.",
       "[Open](https://example.com/data-overview)",
-      "### Monthly Finance Review guide",
-      "Learn how to read the monthly close.",
-      "[Open](https://example.com/finance-guide)",
     ),
     faq: md(
       "### Why is today's total still low?",

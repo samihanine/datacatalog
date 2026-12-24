@@ -115,7 +115,8 @@ export const TEXT_HINTS: Record<string, string> = {
   contacts: "“## Heading”, then one person per line: **First LAST** – Region.",
   access: "How to ask for access: one “### Title” per card.",
   support: "Incidents, questions, suggestions: one “### Title” per card.",
-  resources: "Other guides and useful pages: “### Title”, a sentence, then [Open](https://…).",
+  resources:
+    "Useful pages besides the reports of the collection, which are listed by themselves: “### Title”, a sentence, then [Open](https://…).",
   faq: "One “### Question” each, then its answer.",
   versions: "A table: Version | Date | Comment.",
 };

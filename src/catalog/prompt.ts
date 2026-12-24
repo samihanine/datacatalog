@@ -15,7 +15,7 @@ const SHEETS: Record<TableName, string> = {
   domain: "Glossary, level 1: a business domain.",
   category: "Glossary, level 2: a family of terms in a domain.",
   term: `Glossary, level 3: one business notion, defined for a business reader. \`type\`: ${TERM_TYPES.join(", ")}.`,
-  collection: "What several reports share: contacts, access, support, other guides, versions. Written once.",
+  collection: "What several reports share: contacts, access, support, useful links, versions. Written once.",
   report: "Usage, level 1: a Power BI report. One report = one user guide.",
   page: "Usage, level 2: a page of the report.",
   section: "Usage, level 3: a part of a page. One section = one slide of the guide.",
@@ -106,14 +106,14 @@ Updated every day at 7:00 AM.
 
 - \`kpis\`: one \`### Family\` per block, then its KPIs as a list. \`faq\`: one \`### Question?\` per block, then the answer.
 - \`contacts\`: \`## Role\`, then one person per line: \`**First LAST** – Region\`. \`access\`, \`support\`: one \`### Title\` per card.
-- \`resources\`: \`### Title\`, one sentence, then \`[Open](https://…)\`. \`versions\`: a Markdown table \`Version | Date | Comment\`.
+- \`resources\`: useful pages other than the reports of the collection (the guides link to those by themselves); \`### Title\`, one sentence, then \`[Open](https://…)\`. \`versions\`: a Markdown table \`Version | Date | Comment\`.
 - \`filter_pane\`: one \`### Filter\` per block. A comment such as \`<!-- zone 1 important: 0.1, 0.2, 0.3, 0.05 -->\` frames a place of a picture (picture number, type, then x, y, width, height as fractions of the picture): keep these comments as they are.
 - \`![text](images/name.png)\` shows a picture of the \`image\` sheet: keep these lines as they are.
 - \`url\`: one address, the one Power BI gives. Never two in a cell: two visuals are two rows.
 - \`filters\`: one per line, \`Table[Column] = value, value\` (also \`<>\`, \`>\`, \`>=\`, \`<\`, \`<=\`, \`contains\`).
 - \`fr_synonyms\`, \`en_synonyms\`, \`authors\` (\`Last First\`), \`links\`: separated by commas. \`examples\`: separated by semicolons.
 - \`hexa_color_code\`: \`#RRGGBB\`, different for each element of a sheet.
-- visual \`type\`: ${list(VISUAL_TYPES)}. \`important\` (green frame) is what to look at or set first, \`danger\` (red) a trap, \`default\` (black) everything else.
+- visual \`type\`: ${list(VISUAL_TYPES)}. \`important\` (green frame) is what to look at or set first, \`danger\` (red) a trap, \`default\` (brown) everything else.
 - \`status\`: ${list(STATUSES)}. \`reliability\`: ${list(RELIABILITIES)}, your confidence in the content. \`flag\`: ${list(FLAGS)}.
 
 # How to work
